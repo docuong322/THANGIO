@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0d1730">
+<title>Thần Gió Solo</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+/* VOICE occasion: a fighting game. IDEA a mobile MOBA match screen on a frozen bridge.
+   PICTURE the live 3D bridge itself. COLOUR night navy ground, gold trim, team blue/red, wind cyan.
+   TYPE Be Vietnam Pro 900 for titles + 600 for HUD. LAYOUT full-screen canvas; HUD at edges, skills bottom-right, joystick bottom-left. */
+:root{--gold:#d9b765;--gold2:#f5e3b0;--navy:#0d1730;--panel:rgba(10,18,38,.82);--cyan:#9fe8ff;--blue:#3d9bff;--red:#ef4444;--green:#45d86a;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#0d1730;color:#fff;font:600 14px/1.3 "Be Vietnam Pro",system-ui,sans-serif;touch-action:none;overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#ov{pointer-events:none}
+.hide{display:none!important}
+button{font:inherit;color:inherit;cursor:pointer}
+/* HUD */
+#hud{position:fixed;inset:0;pointer-events:none}
+#score{position:absolute;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:stretch;background:var(--panel);border:1.5px solid var(--gold);border-radius:0 0 14px 14px;overflow:hidden;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+#score .k{min-width:52px;padding:4px 12px;font:900 24px/1 "Be Vietnam Pro",sans-serif;display:flex;align-items:center;justify-content:center}
+#score .k.b{color:var(--blue)}#score .k.r{color:var(--red)}
+#score .mid{padding:4px 10px;text-align:center;border-inline:1px solid rgba(217,183,101,.4)}
+#clock{font-size:15px;color:var(--gold2);font-variant-numeric:tabular-nums}
+#goal{font-size:10px;color:#a9b6cc;white-space:nowrap}
+#stats{position:absolute;top:calc(8px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));background:var(--panel);border:1px solid rgba(217,183,101,.5);border-radius:10px;padding:6px 10px;font-size:12px;display:flex;gap:12px}
+#stats b{color:var(--gold2)}
+#xpbar{position:absolute;left:0;bottom:0;height:3px;background:var(--gold);width:0}
+#menuBtn{position:absolute;top:calc(8px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));pointer-events:auto;width:42px;height:42px;border-radius:50%;background:var(--panel);border:1.5px solid var(--gold);display:grid;place-items:center}
+#ping{position:absolute;top:calc(56px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));font-size:11px;color:#a9b6cc}
+#banner{position:absolute;top:22%;left:50%;transform:translateX(-50%);font:900 clamp(26px,5vw,44px)/1 "Be Vietnam Pro",sans-serif;letter-spacing:.02em;text-shadow:0 3px 0 rgba(0,0,0,.5),0 0 24px rgba(0,0,0,.5);white-space:nowrap;opacity:0;transition:opacity .25s}
+#banner.on{opacity:1}
+#dead{position:absolute;top:40%;left:50%;transform:translate(-50%,-50%);text-align:center;background:rgba(0,0,0,.55);padding:12px 22px;border-radius:12px;border:1px solid rgba(255,255,255,.15)}
+#dead b{display:block;font:900 34px/1 "Be Vietnam Pro";color:var(--gold2)}
+#rotate{position:fixed;inset:auto 0 calc(12px + env(safe-area-inset-bottom)) 0;margin:auto;width:max-content;max-width:90vw;background:var(--panel);border:1px solid var(--gold);padding:6px 12px;border-radius:20px;font-size:12px;pointer-events:none}
+/* controls */
+#ctl{position:fixed;inset:0;touch-action:none}
+#joy{position:absolute;width:130px;height:130px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:radial-gradient(circle,rgba(255,255,255,.08),rgba(255,255,255,.02));pointer-events:none;left:calc(40px + env(safe-area-inset-left));bottom:calc(36px + env(safe-area-inset-bottom));transform:translate(0,0)}
+#knob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#e9f3ff,#8aa6c8);border:2px solid var(--gold);box-shadow:0 2px 8px rgba(0,0,0,.4)}
+#skills{position:absolute;right:calc(18px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));width:250px;height:230px;pointer-events:none}
+.sk{position:absolute;width:62px;height:62px;border-radius:50%;pointer-events:auto;background:radial-gradient(circle at 50% 35%,#2b4a7c,#101d3a);border:2px solid var(--gold);display:grid;place-items:center;overflow:hidden;box-shadow:0 3px 10px rgba(0,0,0,.45);touch-action:none}
+.sk svg{width:60%;height:60%;fill:none;stroke:#e8f6ff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.sk .cd{position:absolute;inset:0;border-radius:50%}
+.sk .cdt{position:absolute;inset:0;display:grid;place-items:center;font:900 20px/1 "Be Vietnam Pro";text-shadow:0 2px 2px #000}
+.sk .key{position:absolute;bottom:2px;right:50%;transform:translateX(50%);font-size:9px;color:var(--gold2);opacity:.8}
+.sk .pip{position:absolute;top:5px;left:50%;transform:translateX(-50%);display:flex;gap:3px}
+.sk .pip i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.4)}
+.sk .pip i.on{background:var(--cyan);box-shadow:0 0 6px var(--cyan)}
+.sk.press{transform:scale(.92);filter:brightness(1.3)}
+.sk.lock{filter:grayscale(1) brightness(.6)}
+.sk.ready{border-color:#fff;box-shadow:0 0 16px var(--cyan),0 3px 10px rgba(0,0,0,.45)}
+#b-atk{width:92px;height:92px;right:0;bottom:0;background:radial-gradient(circle at 50% 35%,#5a4a2a,#22180c)}
+#b-q{right:104px;bottom:4px}
+#b-w{right:92px;bottom:78px}
+#b-e{right:34px;bottom:112px}
+#b-r{right:150px;bottom:132px;width:58px;height:58px}
+#cancel{position:absolute;right:calc(290px + env(safe-area-inset-right));bottom:calc(150px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:50%;border:2px dashed rgba(255,120,120,.7);display:grid;place-items:center;color:#ff8a8a;font-size:11px;background:rgba(60,0,0,.4)}
+#cancel.hot{background:rgba(200,40,40,.6);color:#fff}
+/* screens */
+.screen{position:fixed;inset:0;display:grid;place-items:center;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:linear-gradient(180deg,rgba(8,14,32,.15),rgba(8,14,32,.7));overflow:auto}
+.card{width:min(560px,100%);background:linear-gradient(180deg,rgba(18,30,60,.92),rgba(10,18,38,.95));border:1.5px solid var(--gold);border-radius:18px;padding:20px 22px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+.title{font:900 clamp(36px,7vw,56px)/1 "Be Vietnam Pro",sans-serif;letter-spacing:-.02em;margin:0;background:linear-gradient(180deg,#fff,#bfe9ff 55%,#6fb9e8);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--gold2);margin:6px 0 16px;font-weight:600}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.btn{flex:1 1 150px;min-height:48px;border-radius:12px;border:1.5px solid var(--gold);background:linear-gradient(180deg,#2f5a9a,#1a3566);font-weight:800;font-size:16px;padding:10px 14px}
+.btn.gold{background:linear-gradient(180deg,#e9c873,#b48a35);color:#2a1a04}
+.btn.ghost{background:transparent}
+.btn:active{transform:translateY(1px);filter:brightness(1.15)}
+.seg{display:flex;border:1px solid rgba(217,183,101,.6);border-radius:10px;overflow:hidden;flex:1 1 220px}
+.seg button{flex:1;background:transparent;border:0;padding:9px 6px;color:#c9d4e6;font-weight:700}
+.seg button.on{background:rgba(217,183,101,.25);color:#fff}
+.lbl{font-size:12px;color:#a9b6cc;min-width:70px}
+input#code{flex:1 1 120px;min-height:48px;border-radius:12px;border:1.5px solid var(--gold);background:#0a1430;color:#fff;font:800 20px "Be Vietnam Pro";letter-spacing:.2em;text-transform:uppercase;padding:0 12px;user-select:text;-webkit-user-select:text}
+.code-big{font:900 44px/1 "Be Vietnam Pro";letter-spacing:.2em;color:var(--gold2);text-align:center;margin:10px 0}
+.note{font-size:12px;color:#a9b6cc;line-height:1.5}
+.err{color:#ff9a9a;font-size:13px;min-height:1em}
+details{margin-top:12px;font-size:12px;color:#c9d4e6}
+summary{cursor:pointer;color:var(--gold2)}
+.kit{display:grid;grid-template-columns:34px 1fr;gap:6px 10px;margin-top:8px}
+.kit b{color:var(--cyan)}
+#end .title{font-size:clamp(40px,9vw,72px)}
+.stats-end{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0;text-align:center}
+.stats-end div{background:rgba(255,255,255,.05);border-radius:10px;padding:8px}
+.stats-end b{display:block;font-size:22px;color:var(--gold2)}
+@media (max-height:500px){.card{padding:14px 16px}.title{font-size:34px}.sub{margin-bottom:8px}.row{margin:6px 0}.btn{min-height:42px;font-size:15px}}
+@media (hover:hover) and (pointer:fine){#joy{display:none}}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="ov"></canvas>
+
+<div id="hud" class="hide">
+  <div id="score"><div class="k b" id="kb">0</div><div class="mid"><div id="clock">0:00</div><div id="goal">Hạ 3 mạng hoặc phá trụ</div></div><div class="k r" id="kr">0</div><div id="xpbar"></div></div>
+  <div id="stats"><span>Cấp <b id="s-lv">1</b></span><span>Lính <b id="s-cs">0</b></span><span>K/D <b id="s-kd">0/0</b></span></div>
+  <div id="ping"></div>
+  <div id="banner"></div>
+  <div id="dead" class="hide">Hồi sinh sau<b id="dead-t">0</b></div>
+</div>
+<div id="ctl" class="hide">
+  <div id="joy"><div id="knob"></div></div>
+  <div id="cancel" class="hide">Hủy</div>
+  <div id="skills">
+    <div class="sk" id="b-atk" data-k="atk"><svg viewBox="0 0 24 24"><path d="M4 20 18 6M15 4h5v5M6 14l4 4M3 21l3-3"/></svg><span class="key">Space</span></div>
+    <div class="sk" id="b-q" data-k="q"><svg viewBox="0 0 24 24"><path d="M3 12h15M14 7l5 5-5 5M3 8h7M3 16h7"/></svg><div class="pip"><i></i><i></i></div><div class="cd"></div><div class="cdt"></div><span class="key">Q</span></div>
+    <div class="sk" id="b-w" data-k="w"><svg viewBox="0 0 24 24"><path d="M6 4c4 4 4 12 0 16M11 4c4 4 4 12 0 16M16 6c2 3 2 9 0 12"/></svg><div class="cd"></div><div class="cdt"></div><span class="key">W</span></div>
+    <div class="sk" id="b-e" data-k="e"><svg viewBox="0 0 24 24"><path d="M4 6l6 6-6 6M11 6l6 6-6 6M19 5v14"/></svg><div class="cd"></div><div class="cdt"></div><span class="key">E</span></div>
+    <div class="sk" id="b-r" data-k="r"><svg viewBox="0 0 24 24"><path d="M4 18 18 4M6 4l14 14M12 2v20M3 11h4M17 11h4"/></svg><div class="cd"></div><div class="cdt"></div><span class="key">R</span></div>
+  </div>
+  <button id="menuBtn" aria-label="Thoát trận"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#f5e3b0" stroke-width="2.5" stroke-linecap="round"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
+</div>
+<div id="rotate" class="hide">Xoay ngang điện thoại để chơi dễ hơn</div>
+
+<div id="menu" class="screen">
+  <div class="card">
+    <h1 class="title">Thần Gió Solo</h1>
+    <div class="sub">Kiếm khách gió 1 đấu 1 trên Cầu Băng</div>
+    <div class="row"><span class="lbl">Độ khó máy</span>
+      <div class="seg" id="diff"><button data-v="0">Dễ</button><button data-v="1" class="on">Thường</button><button data-v="2">Khó</button></div></div>
+    <div class="row"><button class="btn gold" id="play-ai">Đấu với máy</button></div>
+    <div class="row"><button class="btn" id="host">Tạo phòng online</button><button class="btn" id="join-open">Vào phòng</button></div>
+    <div class="row"><span class="lbl">Đồ họa</span>
+      <div class="seg" id="quality"><button data-v="0">Nhẹ</button><button data-v="1" class="on">Đẹp</button></div>
+      <div class="seg" id="sound" style="flex:0 1 140px"><button data-v="1" class="on">Âm bật</button><button data-v="0">Tắt</button></div></div>
+    <details>
+      <summary>Cách chơi và bộ chiêu</summary>
+      <div class="kit">
+        <b>Nội</b><span>Phong Lưu: chạy tích thanh gió, đầy thì đỡ một đòn bằng lá chắn. Đòn đánh có tỉ lệ chí mạng cao.</span>
+        <b>Q</b><span>Trảm Phong: đâm thẳng. Trúng 2 lần thì lần thứ 3 phóng lốc xoáy hất tung. Dùng Q khi đang lướt E sẽ chém vòng tròn.</span>
+        <b>W</b><span>Tường Gió: dựng bức tường chặn mọi đạn và lốc của đối phương trong 4 giây.</span>
+        <b>E</b><span>Lướt Gió: lướt xuyên qua một kẻ địch. Mỗi mục tiêu chỉ lướt lại được sau 7 giây.</span>
+        <b>R</b><span>Phong Ấn Kiếm: dịch chuyển tới tướng địch đang bị hất tung và chém liên hoàn. Mở từ cấp 3.</span>
+      </div>
+      <p class="note">Điện thoại: cần gạt bên trái để di chuyển. Chạm nút chiêu để dùng nhanh, hoặc giữ và kéo để ngắm, kéo vào ô Hủy để bỏ.<br>Máy tính: phím mũi tên hoặc chuột phải để di chuyển, Space để đánh, Q W E R dùng chiêu theo hướng chuột.</p>
+    </details>
+  </div>
+</div>
+
+<div id="lobby" class="screen hide">
+  <div class="card">
+    <h2 class="title" style="font-size:34px" id="lobby-title">Phòng online</h2>
+    <div id="lobby-host" class="hide">
+      <p class="note">Gửi mã này cho bạn của bạn. Họ bấm "Vào phòng" và nhập mã.</p>
+      <div class="code-big" id="room-code">······</div>
+    </div>
+    <div id="lobby-join" class="hide">
+      <p class="note">Nhập mã phòng 6 ký tự từ người tạo phòng.</p>
+      <div class="row"><input id="code" maxlength="6" inputmode="text" autocomplete="off" placeholder="MÃ"><button class="btn gold" id="join" style="flex:0 1 120px">Vào</button></div>
+    </div>
+    <p class="note" id="lobby-status"></p>
+    <p class="err" id="lobby-err"></p>
+    <p class="note">Hai máy cần có mạng. Nếu nối mãi không được, hãy thử để cả hai cùng dùng một mạng Wi-Fi.</p>
+    <div class="row"><button class="btn ghost" id="lobby-back">Quay lại</button></div>
+  </div>
+</div>
+
+<div id="end" class="screen hide">
+  <div class="card" style="text-align:center">
+    <h2 class="title" id="end-title">Chiến thắng</h2>
+    <div class="sub" id="end-sub"></div>
+    <div class="stats-end"><div><b id="e-k">0</b>Hạ gục</div><div><b id="e-d">0</b>Bị hạ</div><div><b id="e-cs">0</b>Lính</div></div>
+    <div class="row"><button class="btn gold" id="again">Đấu lại</button><button class="btn" id="to-menu">Về menu</button></div>
+    <p class="note" id="end-note"></p>
+  </div>
+</div>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

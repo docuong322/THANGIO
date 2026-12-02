@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Thần Gió Solo</string>
+    <string name="title_activity_main">Thần Gió Solo</string>
+    <string name="package_name">com.cngdm.yssl</string>
+    <string name="custom_url_scheme">com.cngdm.yssl</string>
+</resources>
