@@ -3,15 +3,16 @@
 
 export const C = {
   LX: 61, LZ: 9, TOWER_X: 34, FOUNT_X: 56, SPAWN_X: 50, WAVE: 22, WIN_KILLS: 3,
-  H: { hp: 1500, hpL: 95, ad: 68, adL: 5, as: 0.85, asL: 0.03, range: 2.2, speed: 6.6, r: 0.6, crit: 0.3, critM: 1.6 },
+  H: { hp: 1500, hpL: 95, ad: 68, adL: 5, as: 0.85, asL: 0.03, range: 2.2, speed: 4.7, r: 0.6, crit: 0.3, critM: 1.6 },
   Q: { cd: 2.8, len: 4.8, w: 0.9, base: 40, ratio: 1.05 },
-  T: { speed: 17, range: 11, w: 1.1, air: 1.0 },
+  T: { speed: 14, range: 11, w: 1.1, air: 1.0 },
   W: { cd: 18, dur: 4, half: 2.8, dist: 2.0 },
-  E: { cd: 0.45, range: 4.8, dist: 4.8, speed: 22, mark: 7, base: 55, ratio: 0.25 },
+  E: { cd: 0.45, range: 4.6, dist: 4.6, speed: 17, mark: 7, base: 55, ratio: 0.25 },
+  RECALL: 4,
   R: { cd: 35, range: 13, base: 180, ratio: 1.4, hold: 0.9, lvl: 3 },
   M: {
-    melee: { hp: 430, ad: 20, as: 0.8, range: 1.2, speed: 4.3, r: 0.45, xp: 60 },
-    caster: { hp: 290, ad: 26, as: 0.7, range: 6, speed: 4.3, r: 0.4, xp: 45 },
+    melee: { hp: 430, ad: 20, as: 0.8, range: 1.2, speed: 3.5, r: 0.45, xp: 60 },
+    caster: { hp: 290, ad: 26, as: 0.7, range: 6, speed: 3.5, r: 0.4, xp: 45 },
   },
   TW: { hp: 2800, range: 8, r: 1.4, as: 1.0, heroDmg: 150, minFrac: 0.42 },
 };
@@ -46,8 +47,8 @@ export class Sim {
       kind: 'hero', team: tm, x: (tm ? 1 : -1) * C.FOUNT_X, z: 0, hp: C.H.hp, maxHp: C.H.hp, r: C.H.r,
       lvl: 1, xp: 0, cd: { q: 0, w: 0, e: 0, r: 0 }, qStack: 0, qStackT: 0, dash: null, marks: {},
       eStack: 0, eStackT: 0, flow: 0, shield: 0, shieldT: 0, dead: false, respT: 0, kills: 0, deaths: 0, cs: 0,
-      lock: 0, moveTo: null, tgt: 0, moving: false,
-      input: { mx: 0, mz: 0, atk: false, casts: [], tx: null, tz: null, tid: 0 },
+      lock: 0, moveTo: null, tgt: 0, moving: false, recallT: 0,
+      input: { mx: 0, mz: 0, atk: false, am: 0, rc: false, casts: [], tx: null, tz: null, tid: 0 },
     };
   }
   get(id) { return this.map.get(id); }
@@ -160,17 +161,32 @@ export class Sim {
 
     const casts = inp.casts.splice(0);
     for (const c of casts) this.cast(h, c);
-    if (h.dash || h.lock > 0 || h.ultT > 0) return;
+    if (h.dash || h.lock > 0 || h.ultT > 0) { this.cancelRecall(h); inp.rc = false; return; }
 
     let mx = inp.mx || 0, mz = inp.mz || 0;
     const moving = mx !== 0 || mz !== 0;
+    if (inp.rc) {
+      inp.rc = false;
+      if (!moving && !h.recallT) { h.recallT = C.RECALL; h.moveTo = null; h.tgt = 0; this.ev.push({ k: 'rc', id: h.id }); }
+    }
+    if (h.recallT > 0) {
+      if (moving || casts.length || inp.atk || inp.tx != null || inp.tid) this.cancelRecall(h);
+      else {
+        h.recallT -= dt;
+        if (h.recallT <= 0) {
+          h.recallT = 0; h.x = (h.team ? 1 : -1) * C.FOUNT_X; h.z = 0; h.flow = 100;
+          this.ev.push({ k: 'rcDone', id: h.id, x: h.x, z: 0 });
+        }
+        return;
+      }
+    }
     if (moving) { h.moveTo = null; h.tgt = 0; }
     if (inp.tx != null) { h.moveTo = { x: inp.tx, z: inp.tz }; h.tgt = 0; inp.tx = inp.tz = null; }
     if (inp.tid) { h.tgt = inp.tid; h.moveTo = null; inp.tid = 0; }
 
     let target = null;
     if (h.tgt) { target = this.get(h.tgt); if (!this.alive(target) || target.team === h.team) { h.tgt = 0; target = null; } }
-    if (!target && inp.atk) target = this.pickAttack(h, moving ? 0.8 : 7);
+    if (!target && inp.atk) target = this.pickAttack(h, moving ? 0.8 : 7, inp.am || 0);
     if (!target && !moving && !h.moveTo) target = this.pickAttack(h, 0);
 
     if (target && (inp.atk || h.tgt || !moving)) {
@@ -204,14 +220,22 @@ export class Sim {
     this.moveDir(u, dx / l * s, dz / l * s, dt, sp);
   }
 
-  pickAttack(h, extra) {
+  cancelRecall(h) {
+    if (h.recallT > 0) { h.recallT = 0; this.ev.push({ k: 'rcX', id: h.id }); }
+  }
+
+  // mode 0: champion first, 1: minions only (last-hit friendly), 2: towers only
+  pickAttack(h, extra, mode = 0) {
     let best = null, bs = 1e9;
     for (const u of this.units) {
       if (u.team === h.team || !this.alive(u)) continue;
+      if (mode === 1 && (u.kind === 'hero' || u.kind === 'tower')) continue;
+      if (mode === 2 && u.kind !== 'tower') continue;
       const d = dist(h, u) - u.r - h.r;
       if (d > C.H.range + extra) continue;
       let s = d;
-      if (u.kind === 'hero') s -= 2.5;
+      if (mode === 1) s = d * 0.3 + u.hp / 60;
+      else if (u.kind === 'hero') s -= 2.5;
       else if (u.kind === 'tower') s += 4;
       else s += u.hp / 300;
       if (s < bs) { bs = s; best = u; }
@@ -361,6 +385,7 @@ export class Sim {
       if (!cover) amt *= 0.6;
     }
     if (t.kind === 'hero') {
+      this.cancelRecall(t);
       if (src && (src.kind === 'hero' || src.kind === 'tower') && t.flow >= 100) {
         t.shield = 100 + 20 * t.lvl; t.shieldT = 1.5; t.flow = 0; this.ev.push({ k: 'shield', id: t.id });
       }
@@ -405,7 +430,7 @@ export class Sim {
 
   respawn(h) {
     h.dead = false; h.hp = h.maxHp; h.x = (h.team ? 1 : -1) * C.FOUNT_X; h.z = 0;
-    h.flow = 0; h.qStack = 0; h.eStack = 0; h.marks = {}; h.moveTo = null; h.tgt = 0;
+    h.flow = 0; h.qStack = 0; h.eStack = 0; h.marks = {}; h.moveTo = null; h.tgt = 0; h.recallT = 0;
     h.facing = h.team ? Math.PI : 0;
     this.ev.push({ k: 'spawn', id: h.id });
   }
@@ -471,6 +496,7 @@ export class Sim {
     t.tgt = cur.id;
     if (t.atkCd <= 0) {
       t.atkCd = 1 / C.TW.as;
+      this.ev.push({ k: 'tsh', id: t.id, x: t.x, z: t.z });
       this.projs.push({ id: this.nid++, k: 'tsh', team: t.team, x: t.x, z: t.z, tid: cur.id, sp: 20, src: t.id, stack: t.stack });
       if (cur.kind === 'hero') t.stack = Math.min(3, t.stack + 1);
     }
@@ -546,7 +572,7 @@ export class Sim {
         if (u.kind === 'hero') Object.assign(o, {
           lv: u.lvl, xp: Math.round(u.xp), xn: xpNeed(u.lvl), cd: [u.cd.q, u.cd.w, u.cd.e, u.cd.r].map(v => r2(Math.max(0, v))),
           qs: u.qStack, fl: Math.round(u.flow), sh: Math.round(u.shield), dd: u.dead ? 1 : 0, rs: r2(Math.max(0, u.respT)),
-          ds: u.dash ? 1 : 0, mv: u.moving ? 1 : 0, kl: u.kills, de: u.deaths, cs: u.cs, cr: this.canR(u) ? 1 : 0,
+          ds: u.dash ? 1 : 0, mv: u.moving ? 1 : 0, rc: r2(u.recallT), kl: u.kills, de: u.deaths, cs: u.cs, cr: this.canR(u) ? 1 : 0,
         });
         else if (u.kind === 'tower') o.dd = u.dead ? 1 : 0;
         return o;

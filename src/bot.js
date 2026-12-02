@@ -19,7 +19,7 @@ export class Bot {
     this.think -= dt;
     if (this.think > 0) return;
     this.think = REACT[this.diff] + Math.random() * 0.08;
-    I.mx = 0; I.mz = 0; I.atk = false;
+    I.mx = 0; I.mz = 0; I.atk = false; I.am = 0;
     if (h.dead || h.airT > 0) return;
 
     const e = s.enemyHero(h);
@@ -49,8 +49,10 @@ export class Bot {
       I.mx = p.dz * side; I.mz = -p.dx * side; return;
     }
 
-    // Retreat when low
+    // Retreat when low; recall when safe
     const fountX = home * C.FOUNT_X;
+    if (h.recallT > 0) return;
+    if (hpF < 0.35 && ed > 14 && Math.abs(h.x - fountX) > 12 && !(enTower && dist(h, enTower) < C.TW.range + 2)) { I.rc = true; return; }
     if ((hpF < 0.28 && eAlive && ed < 12 && ehpF > 0.2) || (hpF < 0.22) || (hpF < 0.95 && Math.abs(h.x - fountX) < 5)) {
       if (h.cd.e <= 0 && eAlive && ed < 8) {
         const back = enMin.find(m => (m.x - h.x) * home > 1 && dist(h, m) < C.E.range && !h.marks[m.id]);

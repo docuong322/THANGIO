@@ -6,7 +6,7 @@ import '@fontsource/be-vietnam-pro/latin-800.css';
 import '@fontsource/be-vietnam-pro/latin-900.css';
 import { Sim, C } from './sim.js';
 import { Bot } from './bot.js';
-import { Renderer, initAudio, setSfx, setListener } from './render.js';
+import { Renderer, initAudio, setSfx, setListener, sfx } from './render.js';
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -152,7 +152,8 @@ function hostRecv(d) {
   if (!G.sim || !d) return;
   if (d.ping) { net.conn.send({ pong: d.ping }); return; }
   const h = G.sim.heroes[1], I = h.input;
-  I.mx = +d.mx || 0; I.mz = +d.mz || 0; I.atk = !!d.atk;
+  I.mx = +d.mx || 0; I.mz = +d.mz || 0; I.atk = !!d.atk; I.am = [0, 1, 2].includes(d.am) ? d.am : 0;
+  if (d.rc) I.rc = true;
   if (d.tx != null) { I.tx = +d.tx; I.tz = +d.tz; }
   if (d.tid) I.tid = d.tid;
   if (Array.isArray(d.c)) for (const c of d.c.slice(0, 4)) if ('qwer'.includes(c.k)) I.casts.push({ k: c.k, dx: +c.dx || 0, dz: +c.dz || 0, auto: !!c.auto });
@@ -181,7 +182,7 @@ function guestView(dt) {
 }
 
 // ================================================================ input
-const IN = { keys: {}, joy: { x: 0, y: 0 }, atkTouch: false, atkKey: false, casts: [], tx: null, tz: null, tid: 0, mouse: null, rmb: false, rmbT: 0 };
+const IN = { keys: {}, joy: { x: 0, y: 0 }, atkTouch: false, atkKey: false, minHeld: false, towHeld: false, rc: false, holds: {}, casts: [], tx: null, tz: null, tid: 0, mouse: null, rmb: false, rmbT: 0 };
 function screenToWorldDir(dx, dy) {
   const y = R.yaw, c = Math.cos(y), s = Math.sin(y);
   return { x: dx * c + dy * s, z: -dx * s + dy * c };
@@ -193,10 +194,13 @@ addEventListener('keydown', e => {
   if (G.mode === 'menu' || G.over) return;
   if (k === ' ') { IN.atkKey = true; e.preventDefault(); }
   if ('qwer'.includes(k) && k.length === 1 && !e.repeat) queueCast(k, mouseDir());
+  if (k === 'z') IN.minHeld = true;
+  if (k === 'x') IN.towHeld = true;
+  if (k === 'b' && !e.repeat) IN.rc = true;
   if (k === 'escape') $('#menuBtn').click();
 });
-addEventListener('keyup', e => { IN.keys[e.key] = false; if (e.key === ' ') IN.atkKey = false; });
-addEventListener('blur', () => { IN.keys = {}; IN.atkKey = false; IN.atkTouch = false; });
+addEventListener('keyup', e => { IN.keys[e.key] = false; const k = e.key.toLowerCase(); if (k === ' ') IN.atkKey = false; if (k === 'z') IN.minHeld = false; if (k === 'x') IN.towHeld = false; });
+addEventListener('blur', () => { IN.keys = {}; IN.atkKey = false; IN.atkTouch = false; IN.minHeld = IN.towHeld = false; IN.holds = {}; });
 
 function myView() { return G.view && G.view.u.find(u => u.k === 'hero' && u.tm === G.myTeam); }
 function mouseDir() {
@@ -229,7 +233,9 @@ ctl.addEventListener('pointerdown', e => {
     e.preventDefault();
     sk.setPointerCapture?.(e.pointerId);
     sk.classList.add('press');
-    if (sk.dataset.k === 'atk') { IN.atkTouch = true; IN.atkId = e.pointerId; return; }
+    const hk = sk.dataset.k;
+    if (hk === 'atk' || hk === 'min' || hk === 'tow') { IN.holds[e.pointerId] = { k: hk, el: sk }; return; }
+    if (hk === 'rc') { IN.rc = true; IN.holds[e.pointerId] = { k: hk, el: sk }; return; }
     const r = sk.getBoundingClientRect();
     Object.assign(aim, { id: e.pointerId, k: sk.dataset.k, sx: r.left + r.width / 2, sy: r.top + r.height / 2, dx: 0, dy: 0, drag: false, el: sk, cancel: false });
     return;
@@ -265,7 +271,8 @@ function endPointer(e) {
     joyId = null; IN.joy = { x: 0, y: 0 }; knob.style.transform = '';
     joyEl.style.left = ''; joyEl.style.top = ''; joyEl.style.bottom = '';
   }
-  if (e.pointerId === IN.atkId) { IN.atkTouch = false; IN.atkId = null; $('#b-atk').classList.remove('press'); }
+  const hold = IN.holds[e.pointerId];
+  if (hold) { hold.el.classList.remove('press'); delete IN.holds[e.pointerId]; }
   if (e.pointerId === aim.id) {
     aim.el.classList.remove('press');
     if (!aim.cancel && G.mode !== 'menu') {
@@ -285,14 +292,20 @@ function gatherInput() {
   if (IN.keys.ArrowUp) sy -= 1; if (IN.keys.ArrowDown) sy += 1;
   const l = Math.hypot(sx, sy); if (l > 1) { sx /= l; sy /= l; }
   const w = screenToWorldDir(sx, sy);
-  const out = { mx: Math.round(w.x * 100) / 100, mz: Math.round(w.z * 100) / 100, atk: IN.atkKey || IN.atkTouch || !!IN.atkMouse, c: IN.casts.splice(0) };
+  const hs = Object.values(IN.holds);
+  const minH = IN.minHeld || hs.some(h => h.k === 'min'), towH = IN.towHeld || hs.some(h => h.k === 'tow');
+  const atkH = IN.atkKey || !!IN.atkMouse || hs.some(h => h.k === 'atk');
+  const out = { mx: Math.round(w.x * 100) / 100, mz: Math.round(w.z * 100) / 100, atk: atkH || minH || towH, am: minH ? 1 : towH ? 2 : 0, c: IN.casts.splice(0) };
+  if (IN.rc) { out.rc = 1; IN.rc = false; }
+  els.min.classList.toggle('active', minH); els.tow.classList.toggle('active', towH);
   if (IN.tx != null) { out.tx = Math.round(IN.tx * 100) / 100; out.tz = Math.round(IN.tz * 100) / 100; IN.tx = null; }
   if (IN.tid) { out.tid = IN.tid; IN.tid = 0; }
   return out;
 }
 function applyInput(h, d) {
   const I = h.input;
-  I.mx = d.mx; I.mz = d.mz; I.atk = d.atk;
+  I.mx = d.mx; I.mz = d.mz; I.atk = d.atk; I.am = d.am || 0;
+  if (d.rc) I.rc = true;
   if (d.tx != null) { I.tx = d.tx; I.tz = d.tz; }
   if (d.tid) I.tid = d.tid;
   for (const c of d.c) I.casts.push(c);
@@ -304,7 +317,28 @@ const els = {
   dead: $('#dead'), deadT: $('#dead-t'), ping: $('#ping'), rotate: $('#rotate'),
   sk: ['q', 'w', 'e', 'r'].map(k => { const el = $('#b-' + k); return { el, cd: el.querySelector('.cd'), t: el.querySelector('.cdt') }; }),
   pips: [...document.querySelectorAll('#b-q .pip i')],
+  min: $('#b-min'), tow: $('#b-tow'), rcEl: $('#recall'), rcBar: $('#recall-bar'), mm: $('#mm'),
 };
+const mmCtx = els.mm.getContext('2d');
+function minimap(v, me) {
+  const c = mmCtx, W = 472, H = 144, flip = G.myTeam === 1;
+  c.clearRect(0, 0, W, H);
+  const X = x => { const k = (x + 66) / 132; return (flip ? 1 - k : k) * (W - 16) + 8; };
+  const Z = z => { const k = (z + 12) / 24; return (flip ? 1 - k : k) * (H - 16) + 8; };
+  c.fillStyle = '#1c2c4c'; c.fillRect(0, 0, W, H);
+  c.fillStyle = '#7d8aa6'; c.fillRect(X(-61) < X(61) ? X(-61) : X(61), Z(-9.6) < Z(9.6) ? Z(-9.6) : Z(9.6), Math.abs(X(61) - X(-61)), Math.abs(Z(9.6) - Z(-9.6)));
+  for (const tm of [0, 1]) { const bx = (tm ? 1 : -1) * 60; c.fillStyle = tm === G.myTeam ? 'rgba(61,155,255,.55)' : 'rgba(239,68,68,.55)'; c.beginPath(); c.arc(X(bx), Z(0), 22, 0, Math.PI * 2); c.fill(); }
+  const col = u => (u.tm === G.myTeam ? '#4aa3ff' : '#ff5a5a');
+  for (const u of v.u) {
+    if (u.dd) continue;
+    const x = X(u.x), y = Z(u.z);
+    if (u.k === 'tower') { c.fillStyle = col(u); c.fillRect(x - 8, y - 8, 16, 16); c.strokeStyle = '#f5e3b0'; c.lineWidth = 2; c.strokeRect(x - 8, y - 8, 16, 16); }
+    else if (u.k === 'hero') { c.fillStyle = col(u); c.beginPath(); c.arc(x, y, 11, 0, Math.PI * 2); c.fill(); c.lineWidth = 3; c.strokeStyle = u === me ? '#7dff9a' : '#fff'; c.stroke(); }
+    else { c.fillStyle = col(u); c.beginPath(); c.arc(x, y, 4, 0, Math.PI * 2); c.fill(); }
+  }
+  // camera view box
+  if (me) { const cx = X(R.camTarget.x), cy = Z(R.camTarget.z); c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 2; c.strokeRect(cx - 50, cy - 36, 100, 72); }
+}
 const last = {};
 function setText(el, v) { if (last[el.id + 'T'] !== v) { el.textContent = v; last[el.id + 'T'] = v; } }
 function hud(v) {
@@ -321,6 +355,7 @@ function hud(v) {
     s.cd.style.background = cd > 0 ? `conic-gradient(rgba(0,0,0,.65) ${cd / MAXCD[i] * 360}deg, transparent 0)` : 'none';
     setText(s.t, cd > 0.05 && MAXCD[i] > 1 ? (cd < 1 ? cd.toFixed(1) : String(Math.ceil(cd))) : '');
     s.el.classList.toggle('lock', lock || !!me.dd);
+    s.el.classList.toggle('oncd', cd > 0.05 && MAXCD[i] > 1);
     s.el.classList.toggle('ready', i === 3 ? !!me.cr : i === 0 ? me.qs >= 2 && cd <= 0 : false);
   });
   els.pips.forEach((p, i) => p.classList.toggle('on', me.qs > i));
@@ -333,6 +368,9 @@ function hud(v) {
     R.showAim(!aim.cancel, me.x, me.z, a, len, aim.k === 'w' ? 2.5 : aim.k === 'q' && me.qs >= 2 ? 2.4 : 1.2);
   } else R.showAim(false);
   setListener(me);
+  els.rcEl.classList.toggle('hide', !(me.rc > 0));
+  if (me.rc > 0) els.rcBar.style.width = (100 - me.rc / C.RECALL * 100) + '%';
+  minimap(v, me);
 }
 let bannerT = 0;
 function banner(txt, col) {
@@ -356,7 +394,7 @@ function frame(now) {
   if (G.mode === 'guest') {
     const inp = gatherInput();
     G.inT -= dt;
-    if (net.conn && net.conn.open && (G.inT <= 0 || inp.c.length || inp.tx != null || inp.tid)) {
+    if (net.conn && net.conn.open && (G.inT <= 0 || inp.c.length || inp.rc || inp.tx != null || inp.tid)) {
       G.inT = 1 / 30; net.conn.send(inp);
       if (!G.pingT || now - G.pingT > 2000) { G.pingT = now; net.conn.send({ ping: now }); }
     }
@@ -387,6 +425,7 @@ function frame(now) {
     if (G.view.w >= 0 && !G.over) {
       G.over = true;
       const win = G.view.w === G.myTeam;
+      setTimeout(() => sfx(win ? 'win' : 'dead'), 600);
       setTimeout(() => endScreen(win ? 'Chiến thắng' : 'Thất bại', win ? 'Gió đứng về phía bạn' : 'Hãy luyện thêm rồi quay lại', win ? 'win' : 'lose', me), 1200);
     }
   }

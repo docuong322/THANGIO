@@ -101,6 +101,7 @@ export class Renderer {
     const S = this.scene;
     S.add(new THREE.HemisphereLight(0xe4f1ff, 0x3a4a6e, 1.15));
     const sun = new THREE.DirectionalLight(0xfff0d8, 1.6); sun.position.set(-20, 40, 18); S.add(sun);
+    const rim = new THREE.DirectionalLight(0x9fd4ff, 0.6); rim.position.set(15, 12, -30); S.add(rim);
 
     const stone = canvasTex(256, 256, (c, w, h) => {
       c.fillStyle = '#5d6b86'; c.fillRect(0, 0, w, h);
@@ -237,48 +238,98 @@ export class Renderer {
   }
 
   // ------------------------------------------------------------ unit models
+  outline(root, w = 0.045) {
+    if (!this.olMat) this.olMat = new THREE.MeshBasicMaterial({ color: 0x0b0f1c, side: THREE.BackSide });
+    const list = [];
+    root.traverse(m => { if (m.isMesh && !m.userData.noOl) list.push(m); });
+    for (const m of list) {
+      m.geometry.computeBoundingSphere();
+      const r = m.geometry.boundingSphere.radius || 0.5;
+      const o = new THREE.Mesh(m.geometry, this.olMat);
+      o.position.copy(m.position); o.rotation.copy(m.rotation); o.scale.copy(m.scale).multiplyScalar(1 + w / r);
+      o.userData.noOl = true; m.parent.add(o);
+    }
+  }
   makeHero(team, isMe) {
     const T = TEAM[team], g = new THREE.Group(), body = new THREE.Group(); g.add(body);
-    const skin = this.toon(0xf0c49c), hair = this.toon(0x2a2433), robe = this.toon(T.robe), dark = this.toon(T.dark), metal = this.toon(0xb7c4d8);
+    const skin = this.toon(0xf3c8a0), hair = this.toon(0x2b2638), robe = this.toon(T.robe), dark = this.toon(T.dark),
+      metal = this.toon(0xc9d4e6), gold = this.toon(0xe6c26a), cloth = this.toon(0xece4d2), leather = this.toon(0x3b2a26);
     const add = (geo, mat, x, y, z, parent = body) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
+    // legs with boots
     const legs = [];
     for (const s of [-1, 1]) {
-      const p = new THREE.Group(); p.position.set(0, 0.78, s * 0.15); body.add(p);
-      add(new THREE.BoxGeometry(0.22, 0.72, 0.22), this.toon(0x2a2a3a), 0, -0.36, 0, p);
-      add(new THREE.BoxGeometry(0.3, 0.14, 0.24), this.toon(0x3a2a24), 0.05, -0.72, 0, p);
+      const p = new THREE.Group(); p.position.set(0, 0.8, s * 0.15); body.add(p);
+      add(new THREE.CylinderGeometry(0.12, 0.1, 0.5, 7), this.toon(0x2b2d40), 0, -0.25, 0, p);
+      add(new THREE.CylinderGeometry(0.12, 0.14, 0.32, 7), leather, 0, -0.6, 0, p);
+      add(new THREE.BoxGeometry(0.32, 0.1, 0.2), leather, 0.06, -0.76, 0, p);
       legs.push(p);
     }
-    add(new THREE.CylinderGeometry(0.3, 0.55, 0.62, 8), dark, 0, 0.66, 0);
-    add(new THREE.CylinderGeometry(0.36, 0.28, 0.62, 8), robe, 0, 1.18, 0);
-    add(new THREE.TorusGeometry(0.3, 0.07, 5, 12), this.toon(0xe8d29a), 0, 0.9, 0).rotation.x = Math.PI / 2;
-    const pad = add(new THREE.SphereGeometry(0.26, 8, 6, 0, TAU, 0, Math.PI / 2), metal, 0, 1.4, -0.36);
-    pad.rotation.x = -0.5;
-    add(new THREE.SphereGeometry(0.22, 12, 10), skin, 0.02, 1.7, 0);
-    const cap = add(new THREE.SphereGeometry(0.25, 12, 10, 0, TAU, 0, Math.PI * 0.55), hair, -0.03, 1.74, 0); cap.rotation.z = 0.35;
-    const tail = add(new THREE.ConeGeometry(0.16, 0.95, 6), hair, -0.42, 1.45, 0); tail.rotation.z = -1.1;
-    const band = add(new THREE.BoxGeometry(0.06, 0.06, 0.5), this.toon(T.glow, T.glow, 0.5), 0.02, 1.8, 0);
-    const scarf = add(new THREE.BoxGeometry(0.75, 0.05, 0.14), this.toon(T.glow, T.glow, 0.3), -0.45, 1.5, 0.12); scarf.rotation.z = -0.4;
-    // arms
+    // hakama / lower robe split in two flaps + front apron
+    add(new THREE.CylinderGeometry(0.3, 0.5, 0.55, 8, 1, true), new THREE.MeshToonMaterial({ color: T.dark, gradientMap: this.grad, side: THREE.DoubleSide }), 0, 0.7, 0);
+    add(new THREE.BoxGeometry(0.06, 0.5, 0.34), robe, 0.3, 0.68, 0);
+    // torso: chest + open collar
+    add(new THREE.CylinderGeometry(0.34, 0.27, 0.62, 9), robe, 0, 1.18, 0);
+    add(new THREE.BoxGeometry(0.05, 0.36, 0.16), cloth, 0.31, 1.3, 0);
+    add(new THREE.TorusGeometry(0.3, 0.075, 6, 14), gold, 0, 0.9, 0).rotation.x = Math.PI / 2;
+    const knot = add(new THREE.BoxGeometry(0.06, 0.28, 0.12), gold, -0.3, 0.82, 0.08); knot.rotation.x = 0.4;
+    // big shoulder guard (left) with trim
+    const padG = new THREE.Group(); padG.position.set(0, 1.42, -0.36); padG.rotation.x = -0.55; body.add(padG);
+    add(new THREE.SphereGeometry(0.3, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), metal, 0, 0, 0, padG);
+    add(new THREE.TorusGeometry(0.29, 0.04, 5, 16), gold, 0, 0.01, 0, padG).rotation.x = Math.PI / 2;
+    add(new THREE.SphereGeometry(0.2, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), metal, 0, -0.12, -0.12, padG).rotation.x = -0.6;
+    // neck + head + face
+    add(new THREE.CylinderGeometry(0.09, 0.1, 0.14, 6), skin, 0, 1.53, 0);
+    add(new THREE.SphereGeometry(0.23, 14, 12), skin, 0.02, 1.73, 0);
+    const eyeM = this.toon(0x161423);
+    for (const s of [-1, 1]) {
+      const e = add(new THREE.BoxGeometry(0.03, 0.06, 0.05), eyeM, 0.235, 1.74, s * 0.085); e.userData.noOl = true;
+      const b = add(new THREE.BoxGeometry(0.03, 0.02, 0.08), hair, 0.235, 1.81, s * 0.09); b.rotation.x = s * 0.25; b.userData.noOl = true;
+    }
+    // hair: cap, spiky bangs, long ponytail
+    const cap = add(new THREE.SphereGeometry(0.26, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hair, -0.03, 1.76, 0); cap.rotation.z = 0.35;
+    for (let i = 0; i < 5; i++) {
+      const sp = add(new THREE.ConeGeometry(0.07, 0.26, 4), hair, 0.12 - i * 0.07, 1.97 - Math.abs(i - 2) * 0.03, (i - 2) * 0.09);
+      sp.rotation.z = -0.9 + i * 0.25; sp.rotation.x = (i - 2) * 0.2;
+    }
+    const tailG = new THREE.Group(); tailG.position.set(-0.22, 1.8, 0); body.add(tailG);
+    add(new THREE.SphereGeometry(0.09, 6, 5), gold, 0, 0, 0, tailG);
+    const tail = add(new THREE.ConeGeometry(0.15, 1.05, 6), hair, -0.05, -0.5, 0, tailG); tail.rotation.z = Math.PI + 0.25;
+    const band = add(new THREE.TorusGeometry(0.25, 0.03, 4, 16), this.toon(T.glow, T.glow, 0.6), 0, 1.86, 0); band.rotation.set(Math.PI / 2, 0, 0.3);
+    // cape / scarf flowing behind
+    const capeG = new THREE.Group(); capeG.position.set(-0.28, 1.48, 0); body.add(capeG);
+    const capeGeo = new THREE.PlaneGeometry(0.9, 0.5, 6, 1); capeGeo.translate(-0.45, 0, 0);
+    const cape = add(capeGeo, new THREE.MeshToonMaterial({ color: T.glow, gradientMap: this.grad, side: THREE.DoubleSide, emissive: T.glow, emissiveIntensity: 0.15 }), 0, 0, 0, capeG);
+    cape.rotation.x = Math.PI / 2; cape.userData.noOl = true;
+    // arms with gloves
     const armL = new THREE.Group(); armL.position.set(0, 1.38, -0.4); body.add(armL);
-    add(new THREE.BoxGeometry(0.14, 0.58, 0.14), robe, 0, -0.28, 0, armL); armL.rotation.x = 0.2;
+    add(new THREE.CylinderGeometry(0.09, 0.08, 0.5, 6), robe, 0, -0.25, 0, armL);
+    add(new THREE.SphereGeometry(0.09, 6, 5), leather, 0, -0.55, 0, armL);
+    armL.rotation.x = 0.2;
     const armR = new THREE.Group(); armR.position.set(0, 1.38, 0.4); body.add(armR);
-    add(new THREE.BoxGeometry(0.14, 0.58, 0.14), robe, 0, -0.28, 0, armR);
+    add(new THREE.CylinderGeometry(0.09, 0.08, 0.5, 6), robe, 0, -0.25, 0, armR);
+    add(new THREE.SphereGeometry(0.09, 6, 5), leather, 0, -0.55, 0, armR);
+    // katana
     const sword = new THREE.Group(); sword.position.set(0, -0.58, 0); armR.add(sword);
-    const bladeMat = new THREE.MeshToonMaterial({ color: 0xdff4ff, gradientMap: this.grad, emissive: T.glow, emissiveIntensity: 0.25 });
-    add(new THREE.BoxGeometry(1.4, 0.05, 0.1), bladeMat, 0.8, 0, 0, sword);
-    add(new THREE.BoxGeometry(0.06, 0.08, 0.3), this.toon(0xe8c060), 0.08, 0, 0, sword);
-    add(new THREE.BoxGeometry(0.22, 0.06, 0.07), this.toon(0x3a2030), -0.06, 0, 0, sword);
-    // shield bubble
-    const sh = new THREE.Mesh(new THREE.SphereGeometry(1.1, 14, 10), this.basic(0xbfe8ff, 0.22)); sh.position.y = 1; sh.visible = false; g.add(sh);
-    // ground ring + shadow
-    const ring = new THREE.Mesh(this.ringGeo, this.basic(isMe ? 0x7dff9a : T.glow, 0.85, false)); ring.scale.setScalar(0.8); ring.position.y = 0.05;
-    const shadow = new THREE.Mesh(this.discGeo, new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, depthWrite: false })); shadow.scale.setScalar(0.8); shadow.position.y = 0.04;
+    const bladeMat = new THREE.MeshToonMaterial({ color: 0xe8f7ff, gradientMap: this.grad, emissive: T.glow, emissiveIntensity: 0.25 });
+    const bladeGeo = new THREE.BoxGeometry(1.45, 0.045, 0.1, 6, 1, 1);
+    const bp = bladeGeo.attributes.position;
+    for (let i = 0; i < bp.count; i++) { const x = bp.getX(i); bp.setY(i, bp.getY(i) + ((x + 0.725) / 1.45) ** 2 * 0.08); if (x > 0.7) bp.setZ(i, bp.getZ(i) * 0.3); }
+    add(bladeGeo, bladeMat, 0.86, 0, 0, sword);
+    add(new THREE.CylinderGeometry(0.1, 0.1, 0.03, 10), gold, 0.12, 0, 0, sword).rotation.z = Math.PI / 2;
+    add(new THREE.BoxGeometry(0.28, 0.06, 0.07), this.toon(0x2a1a2a), -0.05, 0, 0, sword);
+    // scabbard on hip
+    const sc = add(new THREE.BoxGeometry(1.1, 0.07, 0.1), this.toon(0x2a1a2a), -0.1, 0.92, -0.32); sc.rotation.set(0.1, 0.2, 0.35);
+    this.outline(body);
+    // shield bubble, recall column, ground ring, shadow
+    const sh = new THREE.Mesh(new THREE.SphereGeometry(1.15, 14, 10), this.basic(0xbfe8ff, 0.22)); sh.position.y = 1.2; sh.visible = false; g.add(sh);
+    const rc = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 3, 16, 1, true), this.basic(0x7fd0ff, 0.5, true, this.windTex)); rc.position.y = 1.5; rc.visible = false;
     g.scale.setScalar(1.3);
-    const root = new THREE.Group(); root.add(g, ring, shadow);
-    // q-ready swirl
+    const ring = new THREE.Mesh(this.ringGeo, this.basic(isMe ? 0x7dff9a : T.glow, 0.85, false)); ring.scale.setScalar(0.8); ring.position.y = 0.05;
+    const shadow = new THREE.Mesh(this.discGeo, new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, depthWrite: false })); shadow.scale.setScalar(0.9); shadow.position.y = 0.04;
+    const root = new THREE.Group(); root.add(g, ring, shadow, rc);
     const swirl = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.9, 1.6, 12, 1, true), this.basic(0xbfefff, 0.5, true, this.windTex));
     swirl.position.y = 0.8; swirl.visible = false; root.add(swirl);
-    root.userData = { g, body, legs, armR, armL, sword, bladeMat, sh, swirl, ring, shadow, anim: 0, animK: '', team };
+    root.userData = { g, body, legs, armR, armL, sword, bladeMat, sh, swirl, ring, shadow, rc, cape, capeG, tailG, anim: 0, animK: '', team };
     return root;
   }
   makeMinion(kind, team) {
@@ -320,6 +371,7 @@ export class Renderer {
     const rubble = new THREE.Group(); root.add(rubble); rubble.visible = false;
     const R = rng(team + 5);
     for (let i = 0; i < 7; i++) { const m = add(new THREE.IcosahedronGeometry(0.4 + R() * 0.5, 0), st, 0.9, rubble); m.position.x = (R() - 0.5) * 2.4; m.position.z = (R() - 0.5) * 2.4; }
+    this.outline(live, 0.06);
     root.userData = { live, crys, rubble };
     return root;
   }
@@ -390,6 +442,7 @@ export class Renderer {
         case 'atk':
           if (o) { o.userData.anim = 0.28; o.userData.animK = 'atk'; o.userData.alt = !o.userData.alt; }
           if (o && o.userData.legs) { this.fxSlash(o.position.x, o.position.z, o.userData.f || 0, e.c ? 0xfff2a0 : 0xeaf8ff, 1, e.c ? 1.3 : 1); this.fxSpark(e.x, 1, e.z, e.c ? 0xffe066 : 0xffffff); sfx(e.c ? 'crit' : 'slash', o.position); }
+          else if (o) sfx(o.userData.kind === 'caster' ? 'bolt' : 'mslash', o.position);
           break;
         case 'q':
           if (o) { o.userData.anim = 0.25; o.userData.animK = 'q'; }
@@ -406,16 +459,21 @@ export class Renderer {
           if (!mine && !toMe) break;
           const col = toMe ? '#ff6b6b' : e.c ? '#ffd84a' : '#ffffff';
           const tgt = this.objs.get(e.id);
+          if (tgt && tgt.userData.kind === 'hero') sfx('hit', tgt.position);
           this.fxText(tgt ? tgt.position.x : e.x, 2.6, tgt ? tgt.position.z : e.z, (e.c ? '!' : '') + e.a, col, e.c ? 24 : toMe ? 16 : 18);
           break;
         }
         case 'air': if (o) this.fxRing(o.position.x, o.position.z, 1.6, 0xffffff, 0.4); sfx('air', o ? o.position : null); break;
-        case 'block': this.fxSpark(e.x, 1.2, e.z, 0xbfefff, 2); break;
+        case 'block': this.fxSpark(e.x, 1.2, e.z, 0xbfefff, 2); sfx('block', e); break;
         case 'shield': break;
         case 'lvl': if (o) { this.fxRing(o.position.x, o.position.z, 1.6, 0xffd75a, 0.7); if (e.id === me) sfx('lvl'); } break;
         case 'relic': this.fxRing(e.x, e.z, 2, 0x6dffa6, 0.6); sfx('relic', e); break;
         case 'die': this.fxSpark(e.x, 0.6, e.z, 0xffffff, 1.2); break;
-        case 'kill': sfx('kill'); break;
+        case 'kill': sfx(e.tm === this.myTeam ? 'kill' : 'dead'); break;
+        case 'tsh': sfx('tsh', e); break;
+        case 'rc': if (o) sfx('rc', o.position); break;
+        case 'rcDone': this.fxRing(e.x, e.z, 2, 0x7fd0ff, 0.6); sfx('rcDone', e); break;
+        case 'rcX': break;
         case 'tower': sfx('kill'); break;
       }
     }
@@ -555,7 +613,13 @@ export class Renderer {
     d.sh.visible = u.sh > 0;
     d.swirl.visible = u.qs >= 2 && !u.dd; if (d.swirl.visible) d.swirl.rotation.y -= dt * 8;
     d.bladeMat.emissiveIntensity = u.qs >= 2 ? 1.2 : u.qs === 1 ? 0.6 : 0.25;
-    d.ring.position.y = 0.05; d.shadow.scale.setScalar(0.8 / (1 + u.ah * 0.3));
+    d.ring.position.y = 0.05; d.shadow.scale.setScalar(0.9 / (1 + u.ah * 0.3));
+    const sp = Math.min(1, (d.speed || 0) / 5) + (u.ds ? 1 : 0);
+    d.capeG.rotation.z = 0.25 + sp * 0.9 + Math.sin(this.time * (6 + sp * 8)) * (0.08 + sp * 0.12);
+    d.capeG.rotation.y = Math.sin(this.time * 3.1) * 0.25;
+    d.tailG.rotation.z = -0.2 - sp * 0.6 + Math.sin(this.time * 5) * 0.08;
+    d.rc.visible = u.rc > 0;
+    if (d.rc.visible) { d.rc.rotation.y += dt * 3; d.rc.material.opacity = 0.25 + 0.35 * (1 - u.rc / C.RECALL); d.rc.scale.y = 0.4 + 0.6 * (1 - u.rc / C.RECALL); }
   }
 
   drawOverlay(view, dt) {
@@ -625,29 +689,92 @@ export class Renderer {
 
 function angLerp(a, b, t) { const d = ((b - a + Math.PI) % TAU + TAU) % TAU - Math.PI; return a + d * t; }
 
-// ------------------------------------------------------------ tiny synth sfx
-let AC = null, noiseBuf = null, sfxOn = true, listener = null;
+// ------------------------------------------------------------ synthesized sound (no audio files, tiny build)
+let AC = null, master = null, sfxGain = null, musicGain = null, noiseBuf = null, sfxOn = true, listener = null, musicT = null;
 export function initAudio() {
   try {
-    if (!AC) { AC = new (window.AudioContext || window.webkitAudioContext)(); const n = AC.sampleRate * 0.6; noiseBuf = AC.createBuffer(1, n, AC.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; }
+    if (!AC) {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      master = AC.createGain(); master.gain.value = sfxOn ? 1 : 0;
+      const comp = AC.createDynamicsCompressor(); master.connect(comp); comp.connect(AC.destination);
+      sfxGain = AC.createGain(); sfxGain.gain.value = 0.9; sfxGain.connect(master);
+      musicGain = AC.createGain(); musicGain.gain.value = 0.16; musicGain.connect(master);
+      const n = AC.sampleRate * 1.0; noiseBuf = AC.createBuffer(1, n, AC.sampleRate);
+      const d = noiseBuf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+      startAmbience();
+    }
     if (AC.state === 'suspended') AC.resume();
   } catch (e) { AC = null; }
 }
-export function setSfx(on) { sfxOn = on; }
+export function setSfx(on) { sfxOn = on; if (master) master.gain.value = on ? 1 : 0; }
 export function setListener(p) { listener = p; }
+
+function env(g, t, a, peak, dur) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); }
+function noise(t, dur, f0, f1, vol, type = 'bandpass', q = 2, out = sfxGain) {
+  const src = AC.createBufferSource(); src.buffer = noiseBuf;
+  const f = AC.createBiquadFilter(); f.type = type; f.Q.value = q;
+  f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  const g = AC.createGain(); env(g, t, 0.01, vol, dur);
+  src.connect(f); f.connect(g); g.connect(out); src.start(t, Math.random() * 0.4); src.stop(t + dur + 0.05);
+}
+function tone(t, dur, f0, f1, vol, type = 'sine', out = sfxGain, a = 0.005) {
+  const o = AC.createOscillator(); o.type = type;
+  o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  const g = AC.createGain(); env(g, t, a, vol, dur);
+  o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.05);
+}
 const SFX = {
-  slash: [0.12, 2600, 900, 0.18], crit: [0.18, 3400, 700, 0.28], q: [0.18, 3800, 1200, 0.25], tor: [0.5, 600, 2400, 0.3],
-  dash: [0.22, 1400, 3000, 0.2], wall: [0.6, 500, 1500, 0.25], ult: [0.7, 4200, 300, 0.4], air: [0.3, 300, 1200, 0.2],
-  relic: [0.3, 900, 1800, 0.15], lvl: [0.4, 800, 2400, 0.2], ready: [0.15, 2500, 3500, 0.12], kill: [0.6, 300, 120, 0.35],
+  swing: (t, v) => { noise(t, 0.16, 900, 4200, 0.5 * v); },
+  slash: (t, v) => { SFX.swing(t, v); tone(t + 0.04, 0.25, 2900, 2600, 0.07 * v, 'triangle'); noise(t + 0.05, 0.08, 1800, 600, 0.35 * v, 'lowpass', 1); tone(t + 0.05, 0.1, 160, 70, 0.35 * v); },
+  crit: (t, v) => { SFX.slash(t, v * 1.2); tone(t + 0.05, 0.4, 3400, 3300, 0.1 * v, 'triangle'); tone(t + 0.05, 0.18, 120, 50, 0.5 * v); },
+  q: (t, v) => { noise(t, 0.2, 2500, 7000, 0.55 * v, 'bandpass', 3); tone(t + 0.06, 0.35, 3100, 2900, 0.08 * v, 'triangle'); },
+  tor: (t, v) => { noise(t, 0.9, 300, 2200, 0.55 * v, 'bandpass', 4); noise(t + 0.1, 0.8, 2200, 500, 0.35 * v, 'bandpass', 5); },
+  dash: (t, v) => { noise(t, 0.25, 600, 3500, 0.45 * v, 'bandpass', 2); },
+  wall: (t, v) => { noise(t, 1.1, 200, 1400, 0.5 * v, 'lowpass', 3); noise(t + 0.15, 0.9, 1500, 3500, 0.2 * v, 'bandpass', 6); },
+  ult: (t, v) => { for (let i = 0; i < 6; i++) SFX.swing(t + i * 0.09, v * 0.9); tone(t + 0.55, 0.9, 90, 40, 0.6 * v); noise(t + 0.55, 0.6, 3000, 200, 0.5 * v, 'lowpass', 1); tone(t + 0.55, 0.8, 2600, 2500, 0.08 * v, 'triangle'); },
+  air: (t, v) => { noise(t, 0.4, 400, 1600, 0.35 * v); tone(t, 0.2, 200, 90, 0.25 * v); },
+  hit: (t, v) => { tone(t, 0.09, 180, 60, 0.3 * v); noise(t, 0.05, 2000, 800, 0.2 * v); },
+  mslash: (t, v) => { noise(t, 0.1, 700, 2000, 0.18 * v); tone(t, 0.07, 140, 70, 0.12 * v); },
+  bolt: (t, v) => { tone(t, 0.15, 900, 300, 0.08 * v, 'triangle'); },
+  tsh: (t, v) => { tone(t, 0.3, 700, 140, 0.18 * v, 'sawtooth'); noise(t, 0.3, 3000, 300, 0.2 * v, 'lowpass', 1); },
+  relic: (t, v) => { [660, 880, 1320].forEach((f, i) => tone(t + i * 0.06, 0.3, f, f, 0.12 * v, 'triangle')); },
+  lvl: (t, v) => { [523, 659, 784, 1046].forEach((f, i) => tone(t + i * 0.07, 0.35, f, f, 0.12 * v, 'triangle')); },
+  ready: (t, v) => { tone(t, 0.25, 1760, 2200, 0.06 * v, 'sine'); },
+  rc: (t, v) => { tone(t, 4, 220, 880, 0.08 * v, 'sine', sfxGain, 0.5); noise(t, 4, 400, 3000, 0.08 * v, 'bandpass', 8); },
+  rcDone: (t, v) => { tone(t, 0.6, 1320, 660, 0.15 * v, 'triangle'); noise(t, 0.5, 4000, 500, 0.25 * v); },
+  kill: (t, v) => { tone(t, 1.6, 110, 108, 0.45 * v, 'sine', sfxGain, 0.01); tone(t, 1.4, 220, 218, 0.2 * v, 'triangle'); tone(t, 1.0, 330, 329, 0.08 * v); noise(t, 0.3, 2500, 300, 0.3 * v, 'lowpass', 1); },
+  dead: (t, v) => { tone(t, 1.2, 220, 110, 0.3 * v, 'triangle'); tone(t + 0.2, 1.2, 165, 82, 0.25 * v, 'triangle'); },
+  block: (t, v) => { noise(t, 0.2, 3000, 1200, 0.3 * v, 'bandpass', 4); },
+  win: (t, v) => { [392, 523, 659, 784, 1046].forEach((f, i) => tone(t + i * 0.12, 0.8, f, f, 0.14 * v, 'triangle')); },
 };
-function sfx(name, pos) {
+export function sfx(name, pos) {
   if (!AC || !sfxOn) return;
-  const s = SFX[name]; if (!s) return;
-  let vol = s[3];
-  if (pos && listener) { const d = Math.hypot(pos.x - listener.x, pos.z - listener.z); vol *= Math.max(0, 1 - d / 26); if (vol < 0.01) return; }
-  const t = AC.currentTime, src = AC.createBufferSource(); src.buffer = noiseBuf;
-  const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 3;
-  f.frequency.setValueAtTime(s[1], t); f.frequency.exponentialRampToValueAtTime(s[2], t + s[0]);
-  const g = AC.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + s[0]);
-  src.connect(f); f.connect(g); g.connect(AC.destination); src.start(t); src.stop(t + s[0] + 0.05);
+  const fn = SFX[name]; if (!fn) return;
+  let v = 1;
+  if (pos && listener) { const d = Math.hypot(pos.x - listener.x, pos.z - listener.z); v = Math.max(0, 1 - d / 24); if (v < 0.04) return; }
+  try { fn(AC.currentTime + 0.005, v); } catch (e) { }
+}
+// soft wind + slow pentatonic koto-like music
+function startAmbience() {
+  const src = AC.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+  const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 500; f.Q.value = 0.8;
+  const lfo = AC.createOscillator(); lfo.frequency.value = 0.08; const lg = AC.createGain(); lg.gain.value = 300; lfo.connect(lg); lg.connect(f.frequency); lfo.start();
+  const g = AC.createGain(); g.gain.value = 0.05; src.connect(f); f.connect(g); g.connect(master); src.start();
+  const scale = [293.7, 329.6, 392, 440, 523.3, 587.3, 659.3];
+  const bass = [146.8, 130.8, 110, 130.8];
+  let step = 0;
+  const pluck = (t, fr, vol) => {
+    const o = AC.createOscillator(); o.type = 'triangle'; o.frequency.value = fr;
+    const o2 = AC.createOscillator(); o2.type = 'sine'; o2.frequency.value = fr * 2.01;
+    const gg = AC.createGain(); env(gg, t, 0.004, vol, 1.4);
+    o.connect(gg); o2.connect(gg); gg.connect(musicGain); o.start(t); o2.start(t); o.stop(t + 1.5); o2.stop(t + 1.5);
+  };
+  musicT = setInterval(() => {
+    if (!sfxOn || document.hidden) return;
+    const t = AC.currentTime + 0.05;
+    if (step % 8 === 0) { const b = bass[(step / 8 | 0) % 4]; tone(t, 3.2, b, b, 0.35, 'sine', musicGain, 0.2); }
+    if (Math.random() < 0.7) pluck(t, scale[(Math.random() * scale.length) | 0], 0.25);
+    if (step % 4 === 2 && Math.random() < 0.5) pluck(t + 0.2, scale[(Math.random() * 4) | 0] * 2, 0.12);
+    step++;
+  }, 420);
 }
