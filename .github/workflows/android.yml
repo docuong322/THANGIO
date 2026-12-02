@@ -18,7 +18,6 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: android-actions/setup-android@v3
 
       - run: npm ci
       - run: npm run build
@@ -35,6 +34,7 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
           echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
 
+      # Máy build của GitHub có sẵn Android SDK (biến ANDROID_HOME); Gradle tự tải thêm SDK 36 nếu thiếu.
       - name: Build AAB và APK
         working-directory: android
         env:
