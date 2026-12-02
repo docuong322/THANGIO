@@ -1,8 +1,8 @@
 name: Web (GitHub Pages)
 
+# Chỉ chạy khi bấm "Run workflow". Cần bật Settings → Pages → Source: GitHub Actions trước
+# (repo private cần gói GitHub Pro mới bật được Pages).
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
