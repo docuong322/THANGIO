@@ -44,7 +44,7 @@ export class Bot {
       if (along < 0 || along > 8) continue;
       const perp = rx * p.dz - rz * p.dx;
       if (Math.abs(perp) > 2) continue;
-      if (this.diff === 2 && h.cd.w <= 0) { this.cast('w', p.x, p.z); return; }
+      if (this.diff === 2 && h.champ === 'em' && h.cd.w <= 0) { this.cast('w', p.x, p.z); return; }
       const side = perp >= 0 ? 1 : -1;
       I.mx = p.dz * side; I.mz = -p.dx * side; return;
     }
@@ -65,6 +65,20 @@ export class Bot {
     const enemyUnderTower = eAlive && enTower && dist(e, enTower) < C.TW.range;
     if (eAlive && ed < 11 && !(enemyUnderTower && towerCover < 2 && ehpF > 0.25)) {
       const brave = hpF + 0.12 >= ehpF || ehpF < 0.3 || this.diff === 2 && hpF > 0.45;
+      if (h.champ === 'anh') {
+        const A = C.A;
+        if (h.spirit && (hpF < 0.3 || ed > 9)) { this.cast('e'); return; }
+        if (h.lvl >= C.R.lvl && h.cd.r <= 0 && ed < A.R.dist - 1 && (brave || ehpF < 0.35) && !dangerAt(e.x, e.z)) { this.cast('r', e.x, e.z); return; }
+        if (h.cd.q <= 0) {
+          if (h.qStack >= 2 && ed < A.Q.dash + 0.8 && (brave || ed > 3)) { this.cast('q', e.x, e.z); return; }
+          if (ed < A.Q.len + 0.3) { this.cast('q', e.x, e.z); return; }
+        }
+        if (h.cd.w <= 0 && ed < A.W.range) { this.cast('w', e.x, e.z); return; }
+        if (brave) {
+          if (!h.spirit && h.cd.e <= 0 && ed < 7 && this.diff > 0 && !dangerAt(e.x, e.z)) { this.cast('e'); return; }
+          h.tgt = e.id; I.atk = true; return;
+        }
+      } else {
       if (s.canR(h)) { this.cast('r'); return; }
       if (h.cd.q <= 0) {
         if (h.qStack >= 2 && ed < C.T.range - 1) {
@@ -83,6 +97,7 @@ export class Bot {
           }
         }
         h.tgt = e.id; I.atk = true; return;
+      }
       }
       // Cautious: keep distance, poke with Q on minions
       this.strafeT -= this.think; if (this.strafeT <= 0) { this.strafe = -this.strafe; this.strafeT = 1 + Math.random(); }

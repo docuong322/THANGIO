@@ -19,35 +19,47 @@ const store = {
 };
 
 const R = new Renderer($('#gl'), $('#ov'));
-const G = { mode: 'menu', sim: null, bots: [], myTeam: 0, snaps: [], evq: [], clock: 0, over: false, paused: false, netEv: [], sendT: 0, inT: 0, diff: store.get('diff', 1) };
-const MAXCD = [C.Q.cd, C.W.cd, C.E.cd, C.R.cd];
+const G = { pick: store.get('champ', 'em'), mode: 'menu', sim: null, bots: [], myTeam: 0, snaps: [], evq: [], clock: 0, over: false, paused: false, netEv: [], sendT: 0, inT: 0, diff: store.get('diff', 1) };
+const KIT = {
+  em: { cd: [C.Q.cd, C.W.cd, C.E.cd, C.R.cd], noAim: 'r',
+    icons: ['M3 12h15M14 7l5 5-5 5M3 8h7M3 16h7', 'M6 4c4 4 4 12 0 16M11 4c4 4 4 12 0 16M16 6c2 3 2 9 0 12', 'M4 6l6 6-6 6M11 6l6 6-6 6M19 5v14', 'M4 18 18 4M6 4l14 14M12 2v20M3 11h4M17 11h4'] },
+  anh: { cd: [C.A.Q.cd, C.A.W.cd, C.A.E.cd, C.A.R.cd], noAim: 'e',
+    icons: ['M3 12h13M12 7l5 5-5 5M19 6v12', 'M4 16c3-8 13-8 16 0M6 20c3-5 9-5 12 0M12 4v4', 'M8 20v-9a4 4 0 0 1 8 0v9l-2-2-2 2-2-2zM10.5 11v1M13.5 11v1', 'M3 17 21 7M15 5l6 2-2 6M3 12l5 5'] },
+};
+let MAXCD = KIT.em.cd, curKit = 'em';
+function setKit(ch) {
+  if (curKit === ch) return; curKit = ch; MAXCD = KIT[ch].cd;
+  ['q', 'w', 'e', 'r'].forEach((k, i) => { const p = document.querySelector('#b-' + k + ' svg path'); if (p) p.setAttribute('d', KIT[ch].icons[i]); });
+}
 
 // ================================================================ settings UI
 function seg(id, val, on) {
   const el = $(id);
   el.querySelectorAll('button').forEach(b => {
     b.classList.toggle('on', b.dataset.v == val);
-    b.onclick = () => { el.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); on(+b.dataset.v); };
+    b.onclick = () => { el.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); const v = b.dataset.v; on(isNaN(+v) ? v : +v); };
   });
   on(val);
 }
+seg('#champ', G.pick, v => { G.pick = v; store.set('champ', v); });
 seg('#diff', G.diff, v => { G.diff = v; store.set('diff', v); });
 seg('#quality', store.get('q', 1), v => { R.setQuality(v); store.set('q', v); });
 seg('#sound', store.get('snd', 1), v => { setSfx(!!v); store.set('snd', v); });
 
 // ================================================================ game setup
 function startDemo() {
-  G.mode = 'menu'; G.sim = new Sim(); G.myTeam = 0; G.over = false;
+  G.mode = 'menu'; G.sim = new Sim(Math.random() < 0.5 ? ['em', 'anh'] : ['anh', 'em']); G.myTeam = 0; G.over = false;
   G.bots = [new Bot(G.sim, G.sim.heroes[0], 1), new Bot(G.sim, G.sim.heroes[1], 1)];
   R.reset(); R.names = ['Xanh', 'Đỏ'];
 }
-function startGame(mode) {
+function startGame(mode, picks) {
   initAudio();
   G.mode = mode; G.over = false; G.paused = false; G.snaps = []; G.evq = []; G.netEv = [];
   R.reset();
   if (mode === 'guest') { G.myTeam = 1; G.sim = null; G.bots = []; R.names = ['Chủ phòng', 'Bạn']; }
   else {
-    G.sim = new Sim(); G.myTeam = 0;
+    G.picks = picks || [G.pick, Math.random() < 0.5 ? 'em' : 'anh'];
+    G.sim = new Sim(G.picks); G.myTeam = 0;
     G.bots = mode === 'ai' ? [new Bot(G.sim, G.sim.heroes[1], G.diff)] : [];
     R.names = [null, mode === 'ai' ? ['Máy dễ', 'Máy', 'Máy khó'][G.diff] : 'Đối thủ'];
   }
@@ -72,9 +84,9 @@ $('#menuBtn').onclick = () => {
 };
 $('#again').onclick = () => {
   if (G.endKind === 'pause') { G.paused = false; showScreen(null); return; }
-  if (G.mode === 'host') { G.sim = new Sim(); G.over = false; R.reset(); showScreen(null); banner('Trận mới', '#f5e3b0'); return; }
+  if (G.mode === 'host') { G.sim = new Sim(G.picks); G.over = false; R.reset(); showScreen(null); banner('Trận mới', '#f5e3b0'); return; }
   if (G.mode === 'guest') return;
-  startGame(G.mode);
+  startGame(G.mode, G.mode === 'ai' ? [G.pick, Math.random() < 0.5 ? 'em' : 'anh'] : null);
 };
 $('#to-menu').onclick = toMenu;
 
@@ -125,7 +137,14 @@ $('#host').onclick = async () => {
     peer.on('open', () => { $('#room-code').textContent = code; $('#lobby-status').textContent = 'Đang chờ người chơi thứ hai...'; });
     peer.on('connection', conn => {
       if (net.conn && net.conn.open) { conn.close(); return; }
-      conn.on('open', () => { wireConn(conn, 'host'); startGame('host'); });
+      conn.on('open', () => {
+        $('#lobby-status').textContent = 'Đối thủ đã vào, đang bắt đầu...';
+        conn.on('data', function hello(d) {
+          if (!d || !d.hello) return;
+          conn.off('data', hello);
+          wireConn(conn, 'host'); startGame('host', [G.pick, d.hello === 'anh' ? 'anh' : 'em']);
+        });
+      });
     });
     peer.on('error', lobbyErr);
   } catch (e) { lobbyErr(e); }
@@ -140,7 +159,7 @@ $('#join').onclick = async () => {
     const peer = net.peer = new Peer();
     peer.on('open', () => {
       const conn = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
-      conn.on('open', () => { wireConn(conn, 'guest'); startGame('guest'); });
+      conn.on('open', () => { wireConn(conn, 'guest'); conn.send({ hello: G.pick }); startGame('guest'); });
     });
     peer.on('error', lobbyErr);
   } catch (e) { lobbyErr(e); }
@@ -149,7 +168,7 @@ $('#code').addEventListener('keydown', e => { if (e.key === 'Enter') $('#join').
 $('#lobby-back').onclick = toMenu;
 
 function hostRecv(d) {
-  if (!G.sim || !d) return;
+  if (!G.sim || !d || d.hello) return;
   if (d.ping) { net.conn.send({ pong: d.ping }); return; }
   const h = G.sim.heroes[1], I = h.input;
   I.mx = +d.mx || 0; I.mz = +d.mz || 0; I.atk = !!d.atk; I.am = [0, 1, 2].includes(d.am) ? d.am : 0;
@@ -259,7 +278,7 @@ addEventListener('pointermove', e => {
     IN.joy = l > 8 ? { x: dx / m, y: dy / m } : { x: 0, y: 0 };
   } else if (e.pointerId === aim.id) {
     aim.dx = e.clientX - aim.sx; aim.dy = e.clientY - aim.sy;
-    if (Math.hypot(aim.dx, aim.dy) > 18 && aim.k !== 'r') { aim.drag = true; $('#cancel').classList.remove('hide'); }
+    if (Math.hypot(aim.dx, aim.dy) > 18 && aim.k !== KIT[curKit].noAim) { aim.drag = true; $('#cancel').classList.remove('hide'); }
     const cr = $('#cancel').getBoundingClientRect();
     aim.cancel = aim.drag && e.clientX > cr.left - 10 && e.clientX < cr.right + 10 && e.clientY > cr.top - 10 && e.clientY < cr.bottom + 10;
     $('#cancel').classList.toggle('hot', aim.cancel);
@@ -346,6 +365,7 @@ function hud(v) {
   setText(els.kb, String(v.sc[0])); setText(els.kr, String(v.sc[1]));
   const t = Math.floor(v.t); setText(els.clock, `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
   if (!me) return;
+  setKit(me.ch || 'em');
   setText(els.lv, String(me.lv)); setText(els.cs, String(me.cs)); setText(els.kd, `${me.kl}/${me.de}`);
   els.xp.style.width = (me.lv >= 13 ? 100 : me.xp / me.xn * 100) + '%';
   els.dead.classList.toggle('hide', !me.dd);
@@ -356,7 +376,7 @@ function hud(v) {
     setText(s.t, cd > 0.05 && MAXCD[i] > 1 ? (cd < 1 ? cd.toFixed(1) : String(Math.ceil(cd))) : '');
     s.el.classList.toggle('lock', lock || !!me.dd);
     s.el.classList.toggle('oncd', cd > 0.05 && MAXCD[i] > 1);
-    s.el.classList.toggle('ready', i === 3 ? !!me.cr : i === 0 ? me.qs >= 2 && cd <= 0 : false);
+    s.el.classList.toggle('ready', i === 3 ? !!me.cr && (me.ch !== 'anh') : i === 0 ? me.qs >= 2 && cd <= 0 : i === 2 ? me.sp > 0 : false);
   });
   els.pips.forEach((p, i) => p.classList.toggle('on', me.qs > i));
   setText(els.ping, G.mode === 'guest' && G.ping != null ? `${G.ping} ms` : '');
@@ -364,8 +384,11 @@ function hud(v) {
   // aim indicator while dragging a skill
   if (aim.id != null && aim.drag && !me.dd) {
     const w = screenToWorldDir(aim.dx, aim.dy), a = Math.atan2(w.z, w.x);
-    const len = aim.k === 'q' ? (me.qs >= 2 ? C.T.range : C.Q.len) : aim.k === 'w' ? 3 : aim.k === 'e' ? C.E.range : C.R.range;
-    R.showAim(!aim.cancel, me.x, me.z, a, len, aim.k === 'w' ? 2.5 : aim.k === 'q' && me.qs >= 2 ? 2.4 : 1.2);
+    const anh = me.ch === 'anh', A = C.A;
+    const len = anh ? (aim.k === 'q' ? (me.qs >= 2 ? A.Q.dash : A.Q.len) : aim.k === 'w' ? A.W.range : A.R.dist)
+      : aim.k === 'q' ? (me.qs >= 2 ? C.T.range : C.Q.len) : aim.k === 'w' ? 3 : aim.k === 'e' ? C.E.range : C.R.range;
+    const wide = anh ? (aim.k === 'w' ? 5 : aim.k === 'r' ? 3 : aim.k === 'q' && me.qs >= 2 ? 2.6 : 1.2) : aim.k === 'w' ? 2.5 : aim.k === 'q' && me.qs >= 2 ? 2.4 : 1.2;
+    R.showAim(!aim.cancel, me.x, me.z, a, len, wide);
   } else R.showAim(false);
   setListener(me);
   els.rcEl.classList.toggle('hide', !(me.rc > 0));

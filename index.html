@@ -83,6 +83,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .btn:active{transform:translateY(1px);filter:brightness(1.15)}
 .seg{display:flex;border:1px solid rgba(217,183,101,.6);border-radius:10px;overflow:hidden;flex:1 1 220px}
 .seg button{flex:1;background:transparent;border:0;padding:9px 6px;color:#c9d4e6;font-weight:700}
+.seg button small{display:block;font-size:10px;font-weight:600;color:#9fb0c8}
 .seg button.on{background:rgba(217,183,101,.25);color:#fff}
 .lbl{font-size:12px;color:#a9b6cc;min-width:70px}
 input#code{flex:1 1 120px;min-height:48px;border-radius:12px;border:1.5px solid var(--gold);background:#0a1430;color:#fff;font:800 20px "Be Vietnam Pro";letter-spacing:.2em;text-transform:uppercase;padding:0 12px;user-select:text;-webkit-user-select:text}
@@ -135,6 +136,8 @@ summary{cursor:pointer;color:var(--gold2)}
   <div class="card">
     <h1 class="title">Thần Gió Solo</h1>
     <div class="sub">Kiếm khách gió 1 đấu 1 trên Cầu Băng</div>
+    <div class="row"><span class="lbl">Tướng</span>
+      <div class="seg" id="champ"><button data-v="em" class="on">Em Trai<small>Lốc xoáy, tường gió</small></button><button data-v="anh">Anh Trai<small>Song kiếm, xuất hồn</small></button></div></div>
     <div class="row"><span class="lbl">Độ khó máy</span>
       <div class="seg" id="diff"><button data-v="0">Dễ</button><button data-v="1" class="on">Thường</button><button data-v="2">Khó</button></div></div>
     <div class="row"><button class="btn gold" id="play-ai">Đấu với máy</button></div>
@@ -145,11 +148,18 @@ summary{cursor:pointer;color:var(--gold2)}
     <details>
       <summary>Cách chơi và bộ chiêu</summary>
       <div class="kit">
-        <b>Nội</b><span>Phong Lưu: chạy tích thanh gió, đầy thì đỡ một đòn bằng lá chắn. Đòn đánh có tỉ lệ chí mạng cao.</span>
+        <b>Em</b><span>Em Trai. Nội tại Phong Lưu: chạy tích thanh gió, đầy thì đỡ một đòn bằng lá chắn. Đòn đánh có tỉ lệ chí mạng cao.</span>
         <b>Q</b><span>Trảm Phong: đâm thẳng. Trúng 2 lần thì lần thứ 3 phóng lốc xoáy hất tung. Dùng Q khi đang lướt E sẽ chém vòng tròn.</span>
         <b>W</b><span>Tường Gió: dựng bức tường chặn mọi đạn và lốc của đối phương trong 4 giây.</span>
         <b>E</b><span>Lướt Gió: lướt xuyên qua một kẻ địch. Mỗi mục tiêu chỉ lướt lại được sau 7 giây.</span>
         <b>R</b><span>Phong Ấn Kiếm: dịch chuyển tới tướng địch đang bị hất tung và chém liên hoàn. Mở từ cấp 3.</span>
+      </div>
+      <div class="kit" style="margin-top:12px">
+        <b>Anh</b><span>Anh Trai, song kiếm. Nội tại: đòn đánh thứ hai liên tiếp gây thêm sát thương.</span>
+        <b>Q</b><span>Đâm thẳng. Trúng 2 lần thì lần thứ 3 lướt tới hất tung kẻ địch trên đường.</span>
+        <b>W</b><span>Chém hình nón phía trước, nhận lá chắn, trúng tướng địch thì lá chắn dày hơn.</span>
+        <b>E</b><span>Xuất hồn chạy nhanh hơn trong 5 giây. Hết giờ hoặc bấm lại thì giật về thân xác và gây thêm 30% sát thương đã gây lên tướng địch.</span>
+        <b>R</b><span>Gồng một nhịp rồi lướt dài, hất tung và kéo mọi kẻ địch trên đường tới chỗ mình. Mở từ cấp 3.</span>
       </div>
       <p class="note">Điện thoại: cần gạt bên trái để di chuyển. Chạm nút chiêu để dùng nhanh, hoặc giữ và kéo để ngắm, kéo vào ô Hủy để bỏ. Nút nhỏ cạnh nút đánh: ưu tiên lính, ưu tiên trụ. Nút ngôi nhà: biến về.<br>Máy tính: phím mũi tên hoặc chuột phải để di chuyển, Space để đánh, giữ Z đánh ưu tiên lính, giữ X đánh trụ, B biến về, Q W E R dùng chiêu theo hướng chuột.</p>
     </details>

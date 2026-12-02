@@ -9,6 +9,13 @@ export const C = {
   W: { cd: 18, dur: 4, half: 2.8, dist: 2.0 },
   E: { cd: 0.45, range: 4.6, dist: 4.6, speed: 17, mark: 7, base: 55, ratio: 0.25 },
   RECALL: 4,
+  // Anh Trai (older brother): dual swords
+  A: {
+    Q: { cd: 3.2, len: 4.6, w: 0.9, dash: 5, sp: 20, air: 1.0 },
+    W: { cd: 12, range: 4.2, ang: 0.85 },
+    E: { cd: 18, dur: 5, spd: 1.3, store: 0.3 },
+    R: { cd: 40, dist: 9, sp: 32, wind: 0.4, w: 1.5, air: 1.0 },
+  },
   R: { cd: 35, range: 13, base: 180, ratio: 1.4, hold: 0.9, lvl: 3 },
   M: {
     melee: { hp: 430, ad: 20, as: 0.8, range: 1.2, speed: 3.5, r: 0.45, xp: 60 },
@@ -29,22 +36,23 @@ function segDist(px, pz, ax, az, bx, bz) {
 const r2 = v => Math.round(v * 100) / 100;
 
 export class Sim {
-  constructor() {
+  constructor(picks = ['em', 'em']) {
+    this.picks = picks;
     this.t = 0; this.units = []; this.map = new Map(); this.projs = []; this.walls = [];
     this.ev = []; this.nid = 1; this.score = [0, 0]; this.winner = -1; this.waveT = 2.5;
     this.relics = [{ x: -15, z: 6, cd: 0 }, { x: 15, z: -6, cd: 0 }];
     for (const tm of [0, 1])
       this.add({ kind: 'tower', team: tm, x: (tm ? 1 : -1) * C.TOWER_X, z: 0, hp: C.TW.hp, maxHp: C.TW.hp, r: C.TW.r, stack: 0, tgt: 0 });
-    this.heroes = [0, 1].map(tm => this.add(this.newHero(tm)));
+    this.heroes = [0, 1].map(tm => this.add(this.newHero(tm, picks[tm] === 'anh' ? 'anh' : 'em')));
   }
   add(u) {
     u.id = this.nid++; if (u.facing == null) u.facing = u.team ? Math.PI : 0;
     u.ah = 0; u.airT = 0; u.airMax = 1; u.aggroT = 0; u.atkCd = 0; u.ultT = 0;
     this.units.push(u); this.map.set(u.id, u); return u;
   }
-  newHero(tm) {
+  newHero(tm, champ) {
     return {
-      kind: 'hero', team: tm, x: (tm ? 1 : -1) * C.FOUNT_X, z: 0, hp: C.H.hp, maxHp: C.H.hp, r: C.H.r,
+      kind: 'hero', champ, team: tm, spirit: null, windup: null, alt: false, x: (tm ? 1 : -1) * C.FOUNT_X, z: 0, hp: C.H.hp, maxHp: C.H.hp, r: C.H.r,
       lvl: 1, xp: 0, cd: { q: 0, w: 0, e: 0, r: 0 }, qStack: 0, qStackT: 0, dash: null, marks: {},
       eStack: 0, eStackT: 0, flow: 0, shield: 0, shieldT: 0, dead: false, respT: 0, kills: 0, deaths: 0, cs: 0,
       lock: 0, moveTo: null, tgt: 0, moving: false, recallT: 0,
@@ -57,8 +65,10 @@ export class Sim {
   asOf(h) { return C.H.as + C.H.asL * (h.lvl - 1); }
   enemyHero(h) { return this.heroes[1 - h.team]; }
 
+  spd(h) { return C.H.speed * (h.spirit ? C.A.E.spd : 1); }
   canR(h) {
     if (h.dead || h.lvl < C.R.lvl || h.cd.r > 0) return false;
+    if (h.champ === 'anh') return true;
     const e = this.enemyHero(h);
     return this.alive(e) && e.airT > 0 && dist(h, e) <= C.R.range;
   }
@@ -148,14 +158,42 @@ export class Sim {
     if (Math.abs(h.x + own) < 6) { this.damage(null, h, 900 * dt, false); if (h.dead) return; }
     h.moving = false;
 
-    if (h.airT > 0) { h.dash = null; inp.casts.length = 0; return; }
+    if (h.spirit) {
+      h.spirit.t -= dt;
+      if (h.spirit.t <= 0) this.endSpirit(h);
+    }
+    if (h.airT > 0) { h.dash = null; h.windup = null; inp.casts.length = 0; return; }
+
+    if (h.windup) {
+      inp.casts.length = 0;
+      h.windup.t -= dt;
+      if (h.windup.t <= 0) {
+        const w = h.windup; h.windup = null;
+        h.dash = { dx: w.dx, dz: w.dz, left: C.A.R.dist, sp: C.A.R.sp, hit: new Set(), wid: C.A.R.w, dmg: w.dmg, air: C.A.R.air, pull: [] };
+        this.ev.push({ k: 'aR2', id: h.id, x: r2(h.x), z: r2(h.z), f: r2(h.facing) });
+      }
+      return;
+    }
 
     if (h.dash) {
-      const d = h.dash, s = Math.min(d.left, C.E.speed * dt);
+      const d = h.dash, s = Math.min(d.left, (d.sp || C.E.speed) * dt);
       h.x += d.dx * s; h.z += d.dz * s; d.left -= s; this.clampPos(h); h.moving = true;
-      for (const c of inp.casts) if (c.k === 'q') this.castQ(h, c, true);
+      if (d.hit) for (const u of this.units) {
+        if (u.team === h.team || !this.alive(u) || u.kind === 'tower' || d.hit.has(u.id)) continue;
+        if (dist(h, u) > d.wid + u.r) continue;
+        d.hit.add(u.id); this.damage(h, u, d.dmg, false);
+        if (this.alive(u)) { this.knockup(u, d.air); if (d.pull) d.pull.push(u.id); }
+      }
+      if (h.champ === 'em') for (const c of inp.casts) if (c.k === 'q') this.castQ(h, c, true);
       inp.casts.length = 0;
-      if (d.left <= 0.001) { h.dash = null; if (d.eq) this.eqSpin(h); }
+      if (d.left <= 0.001) {
+        h.dash = null;
+        if (d.eq) this.eqSpin(h);
+        if (d.pull) for (const id of d.pull) {
+          const u = this.get(id); if (!this.alive(u)) continue;
+          u.x = h.x + d.dx * 0.9 + (Math.random() - 0.5) * 0.6; u.z = h.z + d.dz * 0.9 + (Math.random() - 0.5) * 0.6; this.clampPos(u);
+        }
+      }
       return;
     }
 
@@ -170,7 +208,7 @@ export class Sim {
       if (!moving && !h.recallT) { h.recallT = C.RECALL; h.moveTo = null; h.tgt = 0; this.ev.push({ k: 'rc', id: h.id }); }
     }
     if (h.recallT > 0) {
-      if (moving || casts.length || inp.atk || inp.tx != null || inp.tid) this.cancelRecall(h);
+      if (moving || casts.length || inp.atk || inp.tx != null || inp.tid || h.spirit) this.cancelRecall(h);
       else {
         h.recallT -= dt;
         if (h.recallT <= 0) {
@@ -196,14 +234,14 @@ export class Sim {
         if (h.atkCd <= 0) this.heroAttack(h, target);
         return;
       }
-      if (!moving) { this.moveToward(h, target.x, target.z, dt, C.H.speed); return; }
+      if (!moving) { this.moveToward(h, target.x, target.z, dt, this.spd(h)); return; }
     }
     if (moving) {
       const l = Math.hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; }
-      this.moveDir(h, mx, mz, dt, C.H.speed);
+      this.moveDir(h, mx, mz, dt, this.spd(h));
     } else if (h.moveTo) {
       if (Math.hypot(h.moveTo.x - h.x, h.moveTo.z - h.z) < 0.25) h.moveTo = null;
-      else this.moveToward(h, h.moveTo.x, h.moveTo.z, dt, C.H.speed);
+      else this.moveToward(h, h.moveTo.x, h.moveTo.z, dt, this.spd(h));
     }
   }
 
@@ -246,8 +284,10 @@ export class Sim {
   heroAttack(h, t) {
     h.atkCd = 1 / this.asOf(h);
     const crit = Math.random() < C.H.crit;
-    this.ev.push({ k: 'atk', id: h.id, c: crit ? 1 : 0, x: r2(t.x), z: r2(t.z) });
-    this.damage(h, t, this.adOf(h) * (crit ? C.H.critM : 1), crit);
+    let mult = crit ? C.H.critM : 1, sp = 0;
+    if (h.champ === 'anh') { h.alt = !h.alt; if (!h.alt) { mult *= 1.45; sp = 1; } }
+    this.ev.push({ k: 'atk', id: h.id, c: crit ? 1 : 0, sp, x: r2(t.x), z: r2(t.z) });
+    this.damage(h, t, this.adOf(h) * mult, crit);
   }
 
   aimDir(h, c, range) {
@@ -267,6 +307,7 @@ export class Sim {
   }
 
   cast(h, c) {
+    if (h.champ === 'anh') { this.castAnh(h, c); return; }
     if (c.k === 'q') this.castQ(h, c, false);
     else if (c.k === 'w') this.castW(h, c);
     else if (c.k === 'e') this.castE(h, c);
@@ -320,7 +361,7 @@ export class Sim {
 
   knockup(u, dur) {
     if (u.kind === 'tower') return;
-    u.airT = dur; u.airMax = dur; u.dash = null;
+    u.airT = dur; u.airMax = dur; u.dash = null; u.windup = null;
     this.ev.push({ k: 'air', id: u.id });
   }
 
@@ -375,9 +416,72 @@ export class Sim {
     this.damage(h, t, C.R.base + C.R.ratio * this.adOf(h) + 25 * (h.lvl - C.R.lvl), false);
   }
 
+  // ---------------------------------------------------------------- Anh Trai kit
+  castAnh(h, c) {
+    const A = C.A;
+    if (c.k === 'e') { if (h.spirit) { this.endSpirit(h); return; } }
+    if (h.cd[c.k] > 0) return;
+    if (c.k === 'q') {
+      const q3 = h.qStack >= 2;
+      const dir = this.aimDir(h, c, q3 ? A.Q.dash + 1 : A.Q.len + 0.5);
+      h.facing = Math.atan2(dir.z, dir.x); h.cd.q = A.Q.cd; h.moveTo = null;
+      const dmg = this.qDmg(h);
+      if (q3) {
+        h.qStack = 0;
+        h.dash = { dx: dir.x, dz: dir.z, left: A.Q.dash, sp: A.Q.sp, hit: new Set(), wid: 1.3, dmg, air: A.Q.air, pull: null };
+        this.ev.push({ k: 'aQ3', id: h.id, x: r2(h.x), z: r2(h.z), f: r2(h.facing) });
+        return;
+      }
+      h.lock = 0.22;
+      let any = false;
+      for (const u of this.units) {
+        if (u.team === h.team || !this.alive(u) || u.kind === 'tower') continue;
+        const rx = u.x - h.x, rz = u.z - h.z, along = rx * dir.x + rz * dir.z;
+        if (along < -0.3 || along > A.Q.len + u.r || Math.abs(rx * dir.z - rz * dir.x) > A.Q.w + u.r) continue;
+        this.damage(h, u, dmg, false); any = true;
+      }
+      if (any) this.addQStack(h);
+      this.ev.push({ k: 'aQ', id: h.id, x: r2(h.x), z: r2(h.z), f: r2(h.facing) });
+    } else if (c.k === 'w') {
+      const dir = this.aimDir(h, c, A.W.range);
+      h.facing = Math.atan2(dir.z, dir.x); h.cd.w = A.W.cd; h.lock = 0.3; h.moveTo = null;
+      const dmg = 60 + 0.7 * this.adOf(h) + 10 * (h.lvl - 1);
+      let heroes = 0, n = 0;
+      for (const u of this.units) {
+        if (u.team === h.team || !this.alive(u) || u.kind === 'tower') continue;
+        const rx = u.x - h.x, rz = u.z - h.z, d = Math.hypot(rx, rz);
+        if (d > A.W.range + u.r) continue;
+        if (d > 0.5 && Math.acos(clamp((rx * dir.x + rz * dir.z) / d, -1, 1)) > A.W.ang) continue;
+        this.damage(h, u, dmg, false); n++; if (u.kind === 'hero') heroes++;
+      }
+      if (n) { h.shield = Math.max(h.shield, 50 + 12 * h.lvl + 20 * Math.min(n, 3) + 60 * heroes); h.shieldT = 1.5; this.ev.push({ k: 'shield', id: h.id }); }
+      this.ev.push({ k: 'aW', id: h.id, x: r2(h.x), z: r2(h.z), f: r2(h.facing) });
+    } else if (c.k === 'e') {
+      h.cd.e = A.E.cd; this.cancelRecall(h);
+      h.spirit = { t: A.E.dur, bx: h.x, bz: h.z, stored: 0 };
+      this.ev.push({ k: 'aE', id: h.id, x: r2(h.x), z: r2(h.z) });
+    } else if (c.k === 'r') {
+      if (h.lvl < C.R.lvl) return;
+      const dir = this.aimDir(h, c, A.R.dist);
+      h.facing = Math.atan2(dir.z, dir.x); h.cd.r = A.R.cd; h.moveTo = null;
+      h.windup = { t: A.R.wind, dx: dir.x, dz: dir.z, dmg: 160 + 1.2 * this.adOf(h) + 25 * (h.lvl - C.R.lvl) };
+      this.ev.push({ k: 'aR', id: h.id, x: r2(h.x), z: r2(h.z), f: r2(h.facing) });
+    }
+  }
+  endSpirit(h) {
+    const sp = h.spirit; if (!sp) return;
+    h.spirit = null; h.dash = null;
+    const fx = h.x, fz = h.z;
+    h.x = sp.bx; h.z = sp.bz;
+    const e = this.enemyHero(h);
+    this.ev.push({ k: 'aE2', id: h.id, x: r2(h.x), z: r2(h.z), fx: r2(fx), fz: r2(fz) });
+    if (sp.stored > 1 && this.alive(e)) this.damage(h, e, sp.stored, false);
+  }
+
   damage(src, t, amt, crit) {
     if (!this.alive(t)) return;
     const raw = amt;
+    if (src && src.spirit && t.kind === 'hero') src.spirit.stored += amt * C.A.E.store;
     if (t.kind === 'tower' && src && src.kind === 'hero') {
       let cover = false;
       for (const m of this.units)
@@ -410,7 +514,7 @@ export class Sim {
   kill(t, src) {
     t.hp = 0;
     if (t.kind === 'hero') {
-      t.dead = true; t.respT = 5 + t.lvl * 1.2; t.deaths++; t.dash = null; t.airT = 0; t.ah = 0; t.shield = 0;
+      t.dead = true; t.respT = 5 + t.lvl * 1.2; t.deaths++; t.dash = null; t.airT = 0; t.ah = 0; t.shield = 0; t.spirit = null; t.windup = null;
       const k = this.heroes[1 - t.team];
       k.kills++; this.score[k.team]++;
       this.gainXp(k, 180 + 30 * t.lvl);
@@ -572,7 +676,7 @@ export class Sim {
         if (u.kind === 'hero') Object.assign(o, {
           lv: u.lvl, xp: Math.round(u.xp), xn: xpNeed(u.lvl), cd: [u.cd.q, u.cd.w, u.cd.e, u.cd.r].map(v => r2(Math.max(0, v))),
           qs: u.qStack, fl: Math.round(u.flow), sh: Math.round(u.shield), dd: u.dead ? 1 : 0, rs: r2(Math.max(0, u.respT)),
-          ds: u.dash ? 1 : 0, mv: u.moving ? 1 : 0, rc: r2(u.recallT), kl: u.kills, de: u.deaths, cs: u.cs, cr: this.canR(u) ? 1 : 0,
+          ds: u.dash ? 1 : 0, mv: u.moving ? 1 : 0, rc: r2(u.recallT), ch: u.champ, sp: u.spirit ? r2(u.spirit.t) : 0, bx: u.spirit ? r2(u.spirit.bx) : 0, bz: u.spirit ? r2(u.spirit.bz) : 0, wu: u.windup ? 1 : 0, kl: u.kills, de: u.deaths, cs: u.cs, cr: this.canR(u) ? 1 : 0,
         });
         else if (u.kind === 'tower') o.dd = u.dead ? 1 : 0;
         return o;
