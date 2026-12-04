@@ -16,6 +16,11 @@
 html,body{margin:0;height:100%;overflow:hidden;background:#0d1730;color:#fff;font:600 14px/1.3 "Be Vietnam Pro",system-ui,sans-serif;touch-action:none;overscroll-behavior:none}
 #gl,#ov{position:fixed;inset:0;width:100%;height:100%;display:block}
 #ov{pointer-events:none}
+#vig{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(220,20,30,.55) 100%);transition:opacity .12s}
+@keyframes cdflash{0%{box-shadow:0 0 0 0 rgba(255,255,255,.9),0 3px 10px rgba(0,0,0,.45);filter:brightness(1.8)}100%{box-shadow:0 0 0 18px rgba(255,255,255,0),0 3px 10px rgba(0,0,0,.45);filter:none}}
+.sk.flash{animation:cdflash .45s ease-out}
+@keyframes bannerPop{0%{transform:translateX(-50%) scale(1.6);opacity:0}25%{transform:translateX(-50%) scale(.95);opacity:1}35%{transform:translateX(-50%) scale(1)}100%{transform:translateX(-50%) scale(1)}}
+#banner.on{animation:bannerPop .5s ease-out}
 .hide{display:none!important}
 button{font:inherit;color:inherit;cursor:pointer}
 /* HUD */
@@ -106,6 +111,7 @@ summary{cursor:pointer;color:var(--gold2)}
 <canvas id="gl"></canvas>
 <canvas id="ov"></canvas>
 
+<div id="vig"></div>
 <div id="hud" class="hide">
   <div id="score"><div class="k b" id="kb">0</div><div class="mid"><div id="clock">0:00</div><div id="goal">Hạ 3 mạng hoặc phá trụ</div></div><div class="k r" id="kr">0</div><div id="xpbar"></div></div>
   <canvas id="mm" width="472" height="144"></canvas>
@@ -144,7 +150,8 @@ summary{cursor:pointer;color:var(--gold2)}
     <div class="row"><button class="btn" id="host">Tạo phòng online</button><button class="btn" id="join-open">Vào phòng</button></div>
     <div class="row"><span class="lbl">Đồ họa</span>
       <div class="seg" id="quality"><button data-v="0">Nhẹ</button><button data-v="1" class="on">Đẹp</button></div>
-      <div class="seg" id="sound" style="flex:0 1 140px"><button data-v="1" class="on">Âm bật</button><button data-v="0">Tắt</button></div></div>
+      <div class="seg" id="sound" style="flex:0 1 140px"><button data-v="1" class="on">Âm bật</button><button data-v="0">Tắt</button></div>
+      <div class="seg" id="vib" style="flex:0 1 140px"><button data-v="1" class="on">Rung bật</button><button data-v="0">Tắt</button></div></div>
     <details>
       <summary>Cách chơi và bộ chiêu</summary>
       <div class="kit">

@@ -45,6 +45,9 @@ seg('#champ', G.pick, v => { G.pick = v; store.set('champ', v); });
 seg('#diff', G.diff, v => { G.diff = v; store.set('diff', v); });
 seg('#quality', store.get('q', 1), v => { R.setQuality(v); store.set('q', v); });
 seg('#sound', store.get('snd', 1), v => { setSfx(!!v); store.set('snd', v); });
+let vibOn = true;
+seg('#vib', store.get('vib', 1), v => { vibOn = !!v; store.set('vib', v); });
+function buzz(ms) { if (vibOn && navigator.vibrate) try { navigator.vibrate(ms); } catch { } }
 
 // ================================================================ game setup
 function startDemo() {
@@ -251,7 +254,7 @@ ctl.addEventListener('pointerdown', e => {
   if (sk) {
     e.preventDefault();
     sk.setPointerCapture?.(e.pointerId);
-    sk.classList.add('press');
+    sk.classList.add('press'); buzz(12); sfx('tap');
     const hk = sk.dataset.k;
     if (hk === 'atk' || hk === 'min' || hk === 'tow') { IN.holds[e.pointerId] = { k: hk, el: sk }; return; }
     if (hk === 'rc') { IN.rc = true; IN.holds[e.pointerId] = { k: hk, el: sk }; return; }
@@ -389,7 +392,23 @@ function hud(v) {
       : aim.k === 'q' ? (me.qs >= 2 ? C.T.range : C.Q.len) : aim.k === 'w' ? 3 : aim.k === 'e' ? C.E.range : C.R.range;
     const wide = anh ? (aim.k === 'w' ? 5 : aim.k === 'r' ? 3 : aim.k === 'q' && me.qs >= 2 ? 2.6 : 1.2) : aim.k === 'w' ? 2.5 : aim.k === 'q' && me.qs >= 2 ? 2.4 : 1.2;
     R.showAim(!aim.cancel, me.x, me.z, a, len, wide);
+  } else if (aim.id != null && !me.dd) {
+    const anh = me.ch === 'anh', A = C.A, k = aim.k;
+    const len = anh ? (k === 'q' ? (me.qs >= 2 ? A.Q.dash : A.Q.len) : k === 'w' ? A.W.range : k === 'r' ? A.R.dist : 0)
+      : k === 'q' ? (me.qs >= 2 ? C.T.range : C.Q.len) : k === 'w' ? 3 : k === 'e' ? C.E.range : C.R.range;
+    if (len) R.showAim(true, me.x, me.z, 0, len, 0.001); else R.showAim(false);
   } else R.showAim(false);
+  // cooldown-ready flash + ping
+  me.cd.forEach((cd, i) => {
+    const was = G.prevCd[i]; G.prevCd[i] = cd;
+    if (was > 0.15 && cd <= 0 && MAXCD[i] > 2) { const el = els.sk[i].el; el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); if (i === 3) sfx('cdReady'); }
+  });
+  // low health: pulsing red edge + heartbeat
+  const hpF = me.dd ? 1 : me.hp / me.mh;
+  G.hurt = Math.max(0, (G.hurt || 0) - 0.04);
+  const low = hpF < 0.3 ? 0.35 + Math.sin(performance.now() / 160) * 0.2 : 0;
+  vig.style.opacity = Math.min(1, Math.max(low, G.hurt)).toFixed(2);
+  if (hpF < 0.3 && performance.now() - (G.heartT || 0) > 1100) { G.heartT = performance.now(); sfx('heart'); }
   setListener(me);
   els.rcEl.classList.toggle('hide', !(me.rc > 0));
   if (me.rc > 0) els.rcBar.style.width = (100 - me.rc / C.RECALL * 100) + '%';
@@ -400,10 +419,22 @@ function banner(txt, col) {
   const b = $('#banner'); b.textContent = txt; b.style.color = col; b.classList.add('on');
   clearTimeout(bannerT); bannerT = setTimeout(() => b.classList.remove('on'), 1800);
 }
-function eventBanners(evs) {
+const vig = $('#vig');
+G.prevCd = [0, 0, 0, 0];
+function eventBanners(evs, me) {
   if (G.mode === 'menu') return;
+  const myId = me && me.id;
   for (const e of evs) {
-    if (e.k === 'kill') banner(e.tm === G.myTeam ? 'Hạ gục!' : 'Bạn đã bị hạ', e.tm === G.myTeam ? '#f5e3b0' : '#ff8a8a');
+    // game feel: vibration, red flash, hit-stop
+    if (e.k === 'hit' && e.id === myId) { G.hurt = Math.min(0.8, (G.hurt || 0) + (e.a > 120 ? 0.55 : 0.3)); buzz(e.a > 120 ? 45 : 18); }
+    if (e.k === 'hit' && e.s === G.myTeam && e.id !== myId) {
+      const tgt = G.view && G.view.u.find(u => u.id === e.id);
+      if (tgt && tgt.k === 'hero') { buzz(e.c ? 30 : 10); if ((e.c || e.a > 220) && G.mode === 'ai') G.hitstop = 0.07; }
+    }
+    if (e.k === 'air' && e.id === myId) buzz(60);
+    if (e.k === 'ult' || e.k === 'aR2') { if (e.id === myId) buzz(80); }
+    if (e.k === 'kill' && e.fb) { banner(e.tm === G.myTeam ? 'Đổ máu đầu tiên!' : 'Đối thủ đổ máu đầu tiên', e.tm === G.myTeam ? '#ffcf5a' : '#ff8a8a'); sfx('fb'); continue; }
+    if (e.k === 'kill') banner(e.tm === G.myTeam ? (e.ks >= 2 ? 'Hạ gục liên tiếp!' : 'Hạ gục!') : 'Bạn đã bị hạ', e.tm === G.myTeam ? '#f5e3b0' : '#ff8a8a');
     if (e.k === 'tower') banner(e.tm === G.myTeam ? 'Trụ của bạn đã sụp' : 'Phá trụ!', '#f5e3b0');
   }
 }
@@ -428,7 +459,9 @@ function frame(now) {
     if (G.mode !== 'menu' && !G.paused) applyInput(s.heroes[G.myTeam], gatherInput()); else gatherInput();
     if (!G.paused) {
       for (const b of G.bots) b.update(dt);
-      let t = dt; while (t > 1e-6) { const st = Math.min(t, 1 / 60); s.step(st); t -= st; }
+      let t = dt;
+      if (G.hitstop > 0) { G.hitstop -= dt; t = dt * 0.12; }
+      while (t > 1e-6) { const st = Math.min(t, 1 / 60); s.step(st); t -= st; }
     }
     evs = s.ev; s.ev = [];
     if (G.mode === 'menu' && s.winner >= 0) startDemo();
@@ -441,7 +474,7 @@ function frame(now) {
   if (!G.view) { R.r.render(R.scene, R.cam); return; }
   const me = G.view.u.find(u => u.k === 'hero' && u.tm === G.myTeam);
   R.onEvents(evs, G.view);
-  eventBanners(evs);
+  eventBanners(evs, me);
   R.draw(G.view, dt, me ? me.id : 0, G.myTeam);
   if (G.mode !== 'menu') {
     hud(G.view);

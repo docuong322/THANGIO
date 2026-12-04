@@ -3,8 +3,8 @@
 
 export const C = {
   LX: 61, LZ: 9, TOWER_X: 34, FOUNT_X: 56, SPAWN_X: 50, WAVE: 22, WIN_KILLS: 3,
-  H: { hp: 1500, hpL: 95, ad: 68, adL: 5, as: 0.85, asL: 0.03, range: 2.2, speed: 4.7, r: 0.6, crit: 0.3, critM: 1.6 },
-  Q: { cd: 2.8, len: 4.8, w: 0.9, base: 40, ratio: 1.05 },
+  H: { hp: 1050, hpL: 85, ad: 62, adL: 4.5, as: 0.85, asL: 0.03, range: 2.2, speed: 4.7, r: 0.6, crit: 0.3, critM: 1.6 },
+  Q: { cd: 2.8, len: 4.8, w: 0.9, base: 30, ratio: 1.0 },
   T: { speed: 14, range: 11, w: 1.1, air: 1.0 },
   W: { cd: 18, dur: 4, half: 2.8, dist: 2.0 },
   E: { cd: 0.45, range: 4.6, dist: 4.6, speed: 17, mark: 7, base: 55, ratio: 0.25 },
@@ -21,7 +21,7 @@ export const C = {
     melee: { hp: 430, ad: 20, as: 0.8, range: 1.2, speed: 3.5, r: 0.45, xp: 60 },
     caster: { hp: 290, ad: 26, as: 0.7, range: 6, speed: 3.5, r: 0.4, xp: 45 },
   },
-  TW: { hp: 2800, range: 8, r: 1.4, as: 1.0, heroDmg: 150, minFrac: 0.42 },
+  TW: { hp: 2600, range: 8, r: 1.4, as: 1.0, heroDmg: 130, minFrac: 0.42 },
 };
 export const xpNeed = l => 140 + 70 * l;
 export const MAX_LVL = 13;
@@ -165,6 +165,7 @@ export class Sim {
     if (h.airT > 0) { h.dash = null; h.windup = null; inp.casts.length = 0; return; }
 
     if (h.windup) {
+      for (const c of inp.casts) this.bufferCast(h, c);
       inp.casts.length = 0;
       h.windup.t -= dt;
       if (h.windup.t <= 0) {
@@ -184,7 +185,10 @@ export class Sim {
         d.hit.add(u.id); this.damage(h, u, d.dmg, false);
         if (this.alive(u)) { this.knockup(u, d.air); if (d.pull) d.pull.push(u.id); }
       }
-      if (h.champ === 'em') for (const c of inp.casts) if (c.k === 'q') this.castQ(h, c, true);
+      for (const c of inp.casts) {
+        if (h.champ === 'em' && c.k === 'q') this.castQ(h, c, true);
+        else this.bufferCast(h, c);
+      }
       inp.casts.length = 0;
       if (d.left <= 0.001) {
         h.dash = null;
@@ -198,6 +202,7 @@ export class Sim {
     }
 
     const casts = inp.casts.splice(0);
+    if (h.buf) { if (this.t - h.buf.t < 0.45) casts.unshift(h.buf.c); h.buf = null; }
     for (const c of casts) this.cast(h, c);
     if (h.dash || h.lock > 0 || h.ultT > 0) { this.cancelRecall(h); inp.rc = false; return; }
 
@@ -258,6 +263,8 @@ export class Sim {
     this.moveDir(u, dx / l * s, dz / l * s, dt, sp);
   }
 
+  // a skill pressed while busy (dash, windup) fires right after instead of being lost
+  bufferCast(h, c) { h.buf = { c, t: this.t }; }
   cancelRecall(h) {
     if (h.recallT > 0) { h.recallT = 0; this.ev.push({ k: 'rcX', id: h.id }); }
   }
@@ -282,7 +289,7 @@ export class Sim {
   }
 
   heroAttack(h, t) {
-    h.atkCd = 1 / this.asOf(h);
+    h.atkCd = 1 / this.asOf(h); h.lastTgt = t.id; h.lastTgtT = this.t;
     const crit = Math.random() < C.H.crit;
     let mult = crit ? C.H.critM : 1, sp = 0;
     if (h.champ === 'anh') { h.alt = !h.alt; if (!h.alt) { mult *= 1.45; sp = 1; } }
@@ -313,7 +320,7 @@ export class Sim {
     else if (c.k === 'e') this.castE(h, c);
     else if (c.k === 'r') this.castR(h);
   }
-  qDmg(h) { return C.Q.base + C.Q.ratio * this.adOf(h) + 12 * (h.lvl - 1); }
+  qDmg(h) { return C.Q.base + C.Q.ratio * this.adOf(h) + 15 * (h.lvl - 1); }
   addQStack(h) {
     h.qStack = Math.min(2, h.qStack + 1); h.qStackT = 6;
     if (h.qStack === 2) this.ev.push({ k: 'q2', id: h.id });
@@ -343,7 +350,7 @@ export class Sim {
       this.damage(h, u, dmg, false); any = true;
     }
     if (any) this.addQStack(h);
-    this.ev.push({ k: 'q', t: 1, id: h.id, x: r2(h.x), z: r2(h.z), f: r2(h.facing) });
+    this.ev.push({ k: 'q', h: any ? 1 : 0, t: 1, id: h.id, x: r2(h.x), z: r2(h.z), f: r2(h.facing) });
   }
 
   eqSpin(h) {
@@ -441,7 +448,7 @@ export class Sim {
         this.damage(h, u, dmg, false); any = true;
       }
       if (any) this.addQStack(h);
-      this.ev.push({ k: 'aQ', id: h.id, x: r2(h.x), z: r2(h.z), f: r2(h.facing) });
+      this.ev.push({ k: 'aQ', h: any ? 1 : 0, id: h.id, x: r2(h.x), z: r2(h.z), f: r2(h.facing) });
     } else if (c.k === 'w') {
       const dir = this.aimDir(h, c, A.W.range);
       h.facing = Math.atan2(dir.z, dir.x); h.cd.w = A.W.cd; h.lock = 0.3; h.moveTo = null;
@@ -455,7 +462,7 @@ export class Sim {
         this.damage(h, u, dmg, false); n++; if (u.kind === 'hero') heroes++;
       }
       if (n) { h.shield = Math.max(h.shield, 50 + 12 * h.lvl + 20 * Math.min(n, 3) + 60 * heroes); h.shieldT = 1.5; this.ev.push({ k: 'shield', id: h.id }); }
-      this.ev.push({ k: 'aW', id: h.id, x: r2(h.x), z: r2(h.z), f: r2(h.facing) });
+      this.ev.push({ k: 'aW', h: n ? 1 : 0, id: h.id, x: r2(h.x), z: r2(h.z), f: r2(h.facing) });
     } else if (c.k === 'e') {
       h.cd.e = A.E.cd; this.cancelRecall(h);
       h.spirit = { t: A.E.dur, bx: h.x, bz: h.z, stored: 0 };
@@ -518,7 +525,7 @@ export class Sim {
       const k = this.heroes[1 - t.team];
       k.kills++; this.score[k.team]++;
       this.gainXp(k, 180 + 30 * t.lvl);
-      this.ev.push({ k: 'kill', id: t.id, tm: k.team });
+      this.ev.push({ k: 'kill', id: t.id, tm: k.team, fb: this.score[0] + this.score[1] === 1 ? 1 : 0, ks: this.score[k.team] });
       if (this.score[k.team] >= C.WIN_KILLS) this.winner = k.team;
     } else if (t.kind === 'tower') {
       t.dead = true;
@@ -554,8 +561,8 @@ export class Sim {
         if (m.atkCd <= 0) {
           m.atkCd = 1 / st.as;
           this.ev.push({ k: 'atk', id: m.id });
-          if (m.kind === 'melee') this.damage(m, t, st.ad * (t.kind === 'hero' ? 0.8 : 1), false);
-          else this.projs.push({ id: this.nid++, k: 'bolt', team: m.team, x: m.x, z: m.z, tid: t.id, sp: 14, dmg: st.ad * (t.kind === 'hero' ? 0.8 : 1), src: m.id });
+          if (m.kind === 'melee') this.damage(m, t, st.ad * (t.kind === 'hero' ? 0.6 : 1), false);
+          else this.projs.push({ id: this.nid++, k: 'bolt', team: m.team, x: m.x, z: m.z, tid: t.id, sp: 14, dmg: st.ad * (t.kind === 'hero' ? 0.6 : 1), src: m.id });
         }
       } else this.moveToward(m, t.x, t.z, dt, st.speed);
     } else {
@@ -676,7 +683,7 @@ export class Sim {
         if (u.kind === 'hero') Object.assign(o, {
           lv: u.lvl, xp: Math.round(u.xp), xn: xpNeed(u.lvl), cd: [u.cd.q, u.cd.w, u.cd.e, u.cd.r].map(v => r2(Math.max(0, v))),
           qs: u.qStack, fl: Math.round(u.flow), sh: Math.round(u.shield), dd: u.dead ? 1 : 0, rs: r2(Math.max(0, u.respT)),
-          ds: u.dash ? 1 : 0, mv: u.moving ? 1 : 0, rc: r2(u.recallT), ch: u.champ, sp: u.spirit ? r2(u.spirit.t) : 0, bx: u.spirit ? r2(u.spirit.bx) : 0, bz: u.spirit ? r2(u.spirit.bz) : 0, wu: u.windup ? 1 : 0, kl: u.kills, de: u.deaths, cs: u.cs, cr: this.canR(u) ? 1 : 0,
+          ds: u.dash ? 1 : 0, mv: u.moving ? 1 : 0, rc: r2(u.recallT), ch: u.champ, sp: u.spirit ? r2(u.spirit.t) : 0, bx: u.spirit ? r2(u.spirit.bx) : 0, bz: u.spirit ? r2(u.spirit.bz) : 0, wu: u.windup ? 1 : 0, kl: u.kills, de: u.deaths, cs: u.cs, cr: this.canR(u) ? 1 : 0, tg: u.lastTgt && this.t - u.lastTgtT < 1.2 ? u.lastTgt : 0,
         });
         else if (u.kind === 'tower') o.dd = u.dead ? 1 : 0;
         return o;
