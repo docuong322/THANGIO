@@ -44,38 +44,41 @@ button{font:inherit;color:inherit;cursor:pointer}
 #rotate{position:fixed;inset:auto 0 calc(12px + env(safe-area-inset-bottom)) 0;margin:auto;width:max-content;max-width:90vw;background:var(--panel);border:1px solid var(--gold);padding:6px 12px;border-radius:20px;font-size:12px;pointer-events:none}
 /* controls */
 #ctl{position:fixed;inset:0;touch-action:none}
-#joy{position:absolute;width:130px;height:130px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:radial-gradient(circle,rgba(255,255,255,.08),rgba(255,255,255,.02));pointer-events:none;left:calc(40px + env(safe-area-inset-left));bottom:calc(36px + env(safe-area-inset-bottom));transform:translate(0,0)}
-#knob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#e9f3ff,#8aa6c8);border:2px solid var(--gold);box-shadow:0 2px 8px rgba(0,0,0,.4)}
-#skills{position:absolute;right:calc(8px + env(safe-area-inset-right));bottom:calc(8px + env(safe-area-inset-bottom));width:330px;height:250px;pointer-events:none}
+#joy{position:absolute;width:var(--joy,130px);height:var(--joy,130px);border-radius:50%;border:2px solid rgba(255,255,255,.25);background:radial-gradient(circle,rgba(255,255,255,.08),rgba(255,255,255,.02));pointer-events:none;left:calc(40px + env(safe-area-inset-left));bottom:calc(36px + env(safe-area-inset-bottom));transform:translate(0,0)}
+#knob{position:absolute;left:50%;top:50%;width:44%;height:44%;margin:-22%;border-radius:50%;background:radial-gradient(circle at 40% 35%,#e9f3ff,#8aa6c8);border:2px solid var(--gold);box-shadow:0 2px 8px rgba(0,0,0,.4)}
+#skills{position:absolute;inset:0;pointer-events:none}
+.sk{transform:translate(-50%,50%)}
+.sk.press{transform:translate(-50%,50%) scale(.92)!important}
 .sk{position:absolute;width:64px;height:64px;border-radius:50%;pointer-events:auto;background:radial-gradient(circle at 50% 30%,#35588f,#0f1b36 70%);border:2.5px solid var(--gold);display:grid;place-items:center;overflow:hidden;box-shadow:0 3px 10px rgba(0,0,0,.45),inset 0 0 0 2px rgba(0,0,0,.35);touch-action:none}
 .sk svg{width:58%;height:58%;fill:none;stroke:#e8f6ff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 3px rgba(159,232,255,.6))}
 .sk .cd{position:absolute;inset:0;border-radius:50%}
-.sk .cdt{position:absolute;inset:0;display:grid;place-items:center;font:900 20px/1 "Be Vietnam Pro";text-shadow:0 2px 2px #000}
+.sk .cdt{position:absolute;inset:0;display:grid;place-items:center;font:900 calc(var(--s,64px) * .32)/1 "Be Vietnam Pro";text-shadow:0 2px 2px #000}
 .sk .key{position:absolute;bottom:3px;right:50%;transform:translateX(50%);font-size:9px;color:var(--gold2);opacity:.8}
 .sk .pip{position:absolute;top:5px;left:50%;transform:translateX(-50%);display:flex;gap:3px}
 .sk .pip i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.4)}
 .sk .pip i.on{background:var(--cyan);box-shadow:0 0 6px var(--cyan)}
-.sk.press{transform:scale(.92);filter:brightness(1.3)}
+.sk.press{filter:brightness(1.3)}
 .sk.oncd svg{opacity:.25}
 .sk.lock{filter:grayscale(1) brightness(.6)}
 .sk.ready{border-color:#fff;box-shadow:0 0 16px var(--cyan),0 3px 10px rgba(0,0,0,.45)}
-.sk.mini{width:46px;height:46px;border-width:2px;background:radial-gradient(circle at 50% 30%,#2a3f66,#0d1630 70%)}
+.sk.mini{border-width:2px;background:radial-gradient(circle at 50% 30%,#2a3f66,#0d1630 70%)}
 .sk.mini .key{font-size:8px;bottom:1px}
+.sk.sum{border-width:2px}
+.sk.sum svg{width:56%;height:56%;stroke-width:2.6}
+.sumpick{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;flex:1 1 300px}
+.sumpick button{position:relative;border:1.5px solid rgba(217,183,101,.5);border-radius:10px;background:rgba(255,255,255,.04);padding:6px 2px 5px;color:#c9d4e6;font-size:10px;font-weight:700;display:grid;justify-items:center;gap:3px}
+.sumpick button i{width:30px;height:30px;border-radius:50%;display:grid;place-items:center}
+.sumpick button svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.sumpick button.on{border-color:#f5e3b0;background:rgba(217,183,101,.2);color:#fff}
+.sumpick button b{position:absolute;top:-6px;right:-4px;background:#d9b765;color:#2a1a04;border-radius:6px;font-size:10px;padding:0 4px}
 .sk.active{border-color:#7dff9a;box-shadow:0 0 12px rgba(125,255,154,.7)}
-#b-atk{width:100px;height:100px;right:20px;bottom:16px;background:radial-gradient(circle at 50% 30%,#6b5530,#22180c 72%)}
+#b-atk{background:radial-gradient(circle at 50% 30%,#6b5530,#22180c 72%)}
 #b-atk svg{width:52%;height:52%;stroke:#fff1cc;filter:drop-shadow(0 0 4px rgba(255,220,140,.7))}
-#b-q{right:152px;bottom:65px}
-#b-w{right:114px;bottom:124px}
-#b-e{right:54px;bottom:151px}
-#b-r{right:162px;bottom:182px;width:60px;height:60px}
-#b-tow{right:16px;bottom:123px}
-#b-min{right:134px;bottom:2px}
-#b-rc{right:267px;bottom:7px}
 #mm{position:absolute;top:calc(8px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));width:236px;height:72px;border-radius:10px;border:1.5px solid var(--gold);background:rgba(8,14,30,.85);box-shadow:0 4px 12px rgba(0,0,0,.4)}
 #recall{position:absolute;left:50%;bottom:28%;transform:translateX(-50%);width:200px;text-align:center;font-size:13px;color:#cfeaff;text-shadow:0 1px 2px #000}
 #recall .bar{height:8px;border-radius:4px;background:rgba(0,0,0,.6);border:1px solid #7fd0ff;margin-top:4px;overflow:hidden}
 #recall .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#4fb4ff,#bff0ff)}
-#cancel{position:absolute;right:calc(300px + env(safe-area-inset-right));bottom:calc(190px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:50%;border:2px dashed rgba(255,120,120,.7);display:grid;place-items:center;color:#ff8a8a;font-size:11px;background:rgba(60,0,0,.4)}
+#cancel{position:absolute;transform:translate(-50%,50%);width:56px;height:56px;border-radius:50%;border:2px dashed rgba(255,120,120,.7);display:grid;place-items:center;color:#ff8a8a;font-size:11px;background:rgba(60,0,0,.4)}
 #cancel.hot{background:rgba(200,40,40,.6);color:#fff}
 /* screens */
 .screen{position:fixed;inset:0;display:grid;place-items:center;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:linear-gradient(180deg,rgba(8,14,32,.15),rgba(8,14,32,.7));overflow:auto}
@@ -104,7 +107,7 @@ summary{cursor:pointer;color:var(--gold2)}
 .stats-end{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0;text-align:center}
 .stats-end div{background:rgba(255,255,255,.05);border-radius:10px;padding:8px}
 .stats-end b{display:block;font-size:22px;color:var(--gold2)}
-@media (max-height:500px){.card{padding:14px 16px}.title{font-size:34px}.sub{margin-bottom:8px}.row{margin:6px 0}.btn{min-height:42px;font-size:15px}}
+@media (max-height:500px){.seg button small{display:none}.sumpick button{padding:4px 2px 3px;font-size:9px}.sumpick button i{width:24px;height:24px}.sumpick button svg{width:16px;height:16px}details{margin-top:6px}.card{padding:14px 16px}.title{font-size:34px}.sub{margin-bottom:8px}.row{margin:6px 0}.btn{min-height:42px;font-size:15px}}
 @media (hover:hover) and (pointer:fine){#joy{display:none}}
 </style>
 </head>
@@ -133,6 +136,8 @@ summary{cursor:pointer;color:var(--gold2)}
     <div class="sk" id="b-w" data-k="w"><svg viewBox="0 0 24 24"><path d="M6 4c4 4 4 12 0 16M11 4c4 4 4 12 0 16M16 6c2 3 2 9 0 12"/></svg><div class="cd"></div><div class="cdt"></div><span class="key">W</span></div>
     <div class="sk" id="b-e" data-k="e"><svg viewBox="0 0 24 24"><path d="M4 6l6 6-6 6M11 6l6 6-6 6M19 5v14"/></svg><div class="cd"></div><div class="cdt"></div><span class="key">E</span></div>
     <div class="sk" id="b-r" data-k="r"><svg viewBox="0 0 24 24"><path d="M4 18 18 4M6 4l14 14M12 2v20M3 11h4M17 11h4"/></svg><div class="cd"></div><div class="cdt"></div><span class="key">R</span></div>
+    <div class="sk sum" id="b-d" data-k="d"><svg viewBox="0 0 24 24"><path d=""/></svg><div class="cd"></div><div class="cdt"></div><span class="key">D</span></div>
+    <div class="sk sum" id="b-f" data-k="f"><svg viewBox="0 0 24 24"><path d=""/></svg><div class="cd"></div><div class="cdt"></div><span class="key">F</span></div>
     <div class="sk mini" id="b-rc" data-k="rc" title="Biến về"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7M6 10v10h12V10M10 20v-5h4v5"/></svg><div class="cd"></div><span class="key">B</span></div>
   </div>
   <button id="menuBtn" aria-label="Thoát trận"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#f5e3b0" stroke-width="2.5" stroke-linecap="round"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
@@ -145,6 +150,7 @@ summary{cursor:pointer;color:var(--gold2)}
     <div class="sub">Kiếm khách gió 1 đấu 1 trên Cầu Băng</div>
     <div class="row"><span class="lbl">Tướng</span>
       <div class="seg" id="champ"><button data-v="em" class="on">Em Trai<small>Lốc xoáy, tường gió</small></button><button data-v="anh">Anh Trai<small>Song kiếm, xuất hồn</small></button></div></div>
+    <div class="row"><span class="lbl">Bổ trợ<br><small style="font-size:10px">chọn 2</small></span><div class="sumpick" id="sumpick"></div></div>
     <div class="row"><span class="lbl">Độ khó máy</span>
       <div class="seg" id="diff"><button data-v="0">Dễ</button><button data-v="1" class="on">Thường</button><button data-v="2">Khó</button></div></div>
     <div class="row"><button class="btn gold" id="play-ai">Đấu với máy</button></div>
@@ -171,7 +177,7 @@ summary{cursor:pointer;color:var(--gold2)}
         <b>E</b><span>Xuất hồn chạy nhanh hơn trong 5 giây. Hết giờ hoặc bấm lại thì giật về thân xác và gây thêm 30% sát thương đã gây lên tướng địch.</span>
         <b>R</b><span>Gồng một nhịp rồi lướt dài, hất tung và kéo mọi kẻ địch trên đường tới chỗ mình. Mở từ cấp 3.</span>
       </div>
-      <p class="note">Điện thoại: cần gạt bên trái để di chuyển. Chạm nút chiêu để dùng nhanh, hoặc giữ và kéo để ngắm, kéo vào ô Hủy để bỏ. Nút nhỏ cạnh nút đánh: ưu tiên lính, ưu tiên trụ. Nút ngôi nhà: biến về.<br>Máy tính: phím mũi tên hoặc chuột phải để di chuyển, Space để đánh, giữ Z đánh ưu tiên lính, giữ X đánh trụ, B biến về, Q W E R dùng chiêu theo hướng chuột.</p>
+      <p class="note">Điện thoại: cần gạt bên trái để di chuyển. Chạm nút chiêu để dùng nhanh, hoặc giữ và kéo để ngắm, kéo vào ô Hủy để bỏ. Nút nhỏ cạnh nút đánh: ưu tiên lính, ưu tiên trụ. Nút ngôi nhà: biến về. Hai nút tròn bên trái là phép bổ trợ (Tốc Biến kéo được để chọn hướng).<br>Máy tính: phím mũi tên hoặc chuột phải để di chuyển, Space để đánh, giữ Z đánh ưu tiên lính, giữ X đánh trụ, B biến về, D F dùng phép bổ trợ, Q W E R dùng chiêu theo hướng chuột.</p>
     </details>
   </div>
 </div>

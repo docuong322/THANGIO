@@ -9,6 +9,15 @@ export const C = {
   W: { cd: 18, dur: 4, half: 2.8, dist: 2.0 },
   E: { cd: 0.45, range: 4.6, dist: 4.6, speed: 17, mark: 7, base: 55, ratio: 0.25 },
   RECALL: 4,
+  // summoner spells (two per player, chosen before the match)
+  SUM: {
+    flash: { cd: 45, dist: 4.5 },
+    ignite: { cd: 40, range: 6.5, dur: 5 },
+    heal: { cd: 40 },
+    barrier: { cd: 40 },
+    exhaust: { cd: 40, range: 6.5, dur: 2.5 },
+    ghost: { cd: 35, dur: 5 },
+  },
   // Anh Trai (older brother): dual swords
   A: {
     Q: { cd: 3.2, len: 4.6, w: 0.9, dash: 5, sp: 20, air: 1.0 },
@@ -35,25 +44,32 @@ function segDist(px, pz, ax, az, bx, bz) {
 }
 const r2 = v => Math.round(v * 100) / 100;
 
+export const SUM_NAMES = ['flash', 'ignite', 'heal', 'barrier', 'exhaust', 'ghost'];
+function validSums(a) {
+  const out = (Array.isArray(a) ? a : []).filter(n => SUM_NAMES.includes(n)).slice(0, 2);
+  for (const d of ['flash', 'ignite', 'heal']) if (out.length < 2 && !out.includes(d)) out.push(d);
+  return out;
+}
+
 export class Sim {
-  constructor(picks = ['em', 'em']) {
+  constructor(picks = ['em', 'em'], sums = [['flash', 'ignite'], ['flash', 'ignite']]) {
     this.picks = picks;
     this.t = 0; this.units = []; this.map = new Map(); this.projs = []; this.walls = [];
     this.ev = []; this.nid = 1; this.score = [0, 0]; this.winner = -1; this.waveT = 2.5;
     this.relics = [{ x: -15, z: 6, cd: 0 }, { x: 15, z: -6, cd: 0 }];
     for (const tm of [0, 1])
       this.add({ kind: 'tower', team: tm, x: (tm ? 1 : -1) * C.TOWER_X, z: 0, hp: C.TW.hp, maxHp: C.TW.hp, r: C.TW.r, stack: 0, tgt: 0 });
-    this.heroes = [0, 1].map(tm => this.add(this.newHero(tm, picks[tm] === 'anh' ? 'anh' : 'em')));
+    this.heroes = [0, 1].map(tm => this.add(this.newHero(tm, picks[tm] === 'anh' ? 'anh' : 'em', validSums(sums[tm]))));
   }
   add(u) {
     u.id = this.nid++; if (u.facing == null) u.facing = u.team ? Math.PI : 0;
     u.ah = 0; u.airT = 0; u.airMax = 1; u.aggroT = 0; u.atkCd = 0; u.ultT = 0;
     this.units.push(u); this.map.set(u.id, u); return u;
   }
-  newHero(tm, champ) {
+  newHero(tm, champ, sums) {
     return {
       kind: 'hero', champ, team: tm, spirit: null, windup: null, alt: false, x: (tm ? 1 : -1) * C.FOUNT_X, z: 0, hp: C.H.hp, maxHp: C.H.hp, r: C.H.r,
-      lvl: 1, xp: 0, cd: { q: 0, w: 0, e: 0, r: 0 }, qStack: 0, qStackT: 0, dash: null, marks: {},
+      lvl: 1, xp: 0, cd: { q: 0, w: 0, e: 0, r: 0, d: 0, f: 0 }, sums, burnT: 0, burnDps: 0, burnSrc: 0, burnTick: 0, exhT: 0, slowT: 0, hasteT: 0, hasteMul: 1, qStack: 0, qStackT: 0, dash: null, marks: {},
       eStack: 0, eStackT: 0, flow: 0, shield: 0, shieldT: 0, dead: false, respT: 0, kills: 0, deaths: 0, cs: 0,
       lock: 0, moveTo: null, tgt: 0, moving: false, recallT: 0,
       input: { mx: 0, mz: 0, atk: false, am: 0, rc: false, casts: [], tx: null, tz: null, tid: 0 },
@@ -65,7 +81,8 @@ export class Sim {
   asOf(h) { return C.H.as + C.H.asL * (h.lvl - 1); }
   enemyHero(h) { return this.heroes[1 - h.team]; }
 
-  spd(h) { return C.H.speed * (h.spirit ? C.A.E.spd : 1); }
+  spd(h) { return C.H.speed * (h.spirit ? C.A.E.spd : 1) * (h.hasteT > 0 ? h.hasteMul : 1) * (h.slowT > 0 ? 0.7 : 1); }
+  healMul(h) { return h.burnT > 0 ? 0.5 : 1; }
   canR(h) {
     if (h.dead || h.lvl < C.R.lvl || h.cd.r > 0) return false;
     if (h.champ === 'anh') return true;
@@ -84,7 +101,7 @@ export class Sim {
       if (r.cd > 0) { r.cd -= dt; continue; }
       for (const h of this.heroes)
         if (!h.dead && dist(h, r) < 1.5) {
-          h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.2); r.cd = 30;
+          h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.2 * this.healMul(h)); r.cd = 30;
           this.ev.push({ k: 'relic', x: r.x, z: r.z }); break;
         }
     }
@@ -147,6 +164,13 @@ export class Sim {
       return;
     }
     for (const k in h.cd) if (h.cd[k] > 0) h.cd[k] -= dt;
+    if (h.exhT > 0) h.exhT -= dt;
+    if (h.slowT > 0) h.slowT -= dt;
+    if (h.hasteT > 0) h.hasteT -= dt;
+    if (h.burnT > 0) {
+      h.burnT -= dt; h.burnTick += dt;
+      if (h.burnTick >= 0.5) { h.burnTick -= 0.5; this.damage(this.get(h.burnSrc) || null, h, h.burnDps * 0.5, false, true); if (h.dead) return; }
+    }
     if (h.qStackT > 0 && (h.qStackT -= dt) <= 0) h.qStack = 0;
     if (h.eStackT > 0 && (h.eStackT -= dt) <= 0) h.eStack = 0;
     for (const id in h.marks) if ((h.marks[id] -= dt) <= 0) delete h.marks[id];
@@ -154,7 +178,7 @@ export class Sim {
     h.atkCd -= dt; if (h.lock > 0) h.lock -= dt;
 
     const own = (h.team ? 1 : -1) * C.FOUNT_X;
-    if (Math.abs(h.x - own) < 6) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.25 * dt);
+    if (Math.abs(h.x - own) < 6) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.25 * dt * this.healMul(h));
     if (Math.abs(h.x + own) < 6) { this.damage(null, h, 900 * dt, false); if (h.dead) return; }
     h.moving = false;
 
@@ -263,6 +287,36 @@ export class Sim {
     this.moveDir(u, dx / l * s, dz / l * s, dt, sp);
   }
 
+  castSum(h, c) {
+    const slot = c.k === 'd' ? 0 : 1, name = h.sums[slot], S = C.SUM[name];
+    if (!S || h.cd[c.k] > 0) return;
+    const e = this.enemyHero(h), ed = this.alive(e) ? dist(h, e) : 99;
+    if (name === 'flash') {
+      let dx = c.dx, dz = c.dz;
+      if (c.auto || !(dx || dz)) { dx = h.input.mx || Math.cos(h.facing); dz = h.input.mz || Math.sin(h.facing); }
+      const l = Math.hypot(dx, dz) || 1, fx = h.x, fz = h.z;
+      h.x += dx / l * S.dist; h.z += dz / l * S.dist; this.clampPos(h);
+      h.facing = Math.atan2(dz, dx); h.moveTo = null; this.cancelRecall(h);
+      this.ev.push({ k: 'flash', id: h.id, x: r2(fx), z: r2(fz), tx: r2(h.x), tz: r2(h.z) });
+    } else if (name === 'ignite' || name === 'exhaust') {
+      if (ed > S.range + e.r) return;
+      if (name === 'ignite') { e.burnT = S.dur; e.burnDps = (80 + 25 * h.lvl) / S.dur; e.burnSrc = h.id; e.burnTick = 0; }
+      else { e.exhT = S.dur; e.slowT = S.dur; }
+      h.aggroT = 2.5;
+      this.ev.push({ k: name, id: h.id, tid: e.id, x: r2(e.x), z: r2(e.z) });
+    } else if (name === 'heal') {
+      h.hp = Math.min(h.maxHp, h.hp + (90 + 18 * h.lvl) * this.healMul(h)); h.hasteT = 1.5; h.hasteMul = 1.3;
+      this.ev.push({ k: 'heal', id: h.id, x: r2(h.x), z: r2(h.z) });
+    } else if (name === 'barrier') {
+      h.shield = Math.max(h.shield, 110 + 25 * h.lvl); h.shieldT = 2;
+      this.ev.push({ k: 'barrier', id: h.id, x: r2(h.x), z: r2(h.z) });
+    } else if (name === 'ghost') {
+      h.hasteT = S.dur; h.hasteMul = 1.4;
+      this.ev.push({ k: 'ghost', id: h.id, x: r2(h.x), z: r2(h.z) });
+    }
+    h.cd[c.k] = S.cd;
+  }
+
   // a skill pressed while busy (dash, windup) fires right after instead of being lost
   bufferCast(h, c) { h.buf = { c, t: this.t }; }
   cancelRecall(h) {
@@ -314,6 +368,7 @@ export class Sim {
   }
 
   cast(h, c) {
+    if (c.k === 'd' || c.k === 'f') { this.castSum(h, c); return; }
     if (h.champ === 'anh') { this.castAnh(h, c); return; }
     if (c.k === 'q') this.castQ(h, c, false);
     else if (c.k === 'w') this.castW(h, c);
@@ -489,6 +544,7 @@ export class Sim {
     if (!this.alive(t)) return;
     const raw = amt;
     if (src && src.spirit && t.kind === 'hero') src.spirit.stored += amt * C.A.E.store;
+    if (src && src.exhT > 0) amt *= 0.65;
     if (t.kind === 'tower' && src && src.kind === 'hero') {
       let cover = false;
       for (const m of this.units)
@@ -521,7 +577,7 @@ export class Sim {
   kill(t, src) {
     t.hp = 0;
     if (t.kind === 'hero') {
-      t.dead = true; t.respT = 5 + t.lvl * 1.2; t.deaths++; t.dash = null; t.airT = 0; t.ah = 0; t.shield = 0; t.spirit = null; t.windup = null;
+      t.dead = true; t.respT = 5 + t.lvl * 1.2; t.deaths++; t.burnT = t.exhT = t.slowT = t.hasteT = 0; t.dash = null; t.airT = 0; t.ah = 0; t.shield = 0; t.spirit = null; t.windup = null;
       const k = this.heroes[1 - t.team];
       k.kills++; this.score[k.team]++;
       this.gainXp(k, 180 + 30 * t.lvl);
@@ -681,7 +737,7 @@ export class Sim {
       u: this.units.map(u => {
         const o = { id: u.id, k: u.kind, tm: u.team, x: r2(u.x), z: r2(u.z), hp: Math.round(u.hp), mh: u.maxHp, f: r2(u.facing), ah: r2(u.ah) };
         if (u.kind === 'hero') Object.assign(o, {
-          lv: u.lvl, xp: Math.round(u.xp), xn: xpNeed(u.lvl), cd: [u.cd.q, u.cd.w, u.cd.e, u.cd.r].map(v => r2(Math.max(0, v))),
+          lv: u.lvl, xp: Math.round(u.xp), xn: xpNeed(u.lvl), cd: [u.cd.q, u.cd.w, u.cd.e, u.cd.r, u.cd.d, u.cd.f].map(v => r2(Math.max(0, v))), sm: u.sums, bn: u.burnT > 0 ? 1 : 0, ex: u.exhT > 0 ? 1 : 0, hs: u.hasteT > 0 ? 1 : 0,
           qs: u.qStack, fl: Math.round(u.flow), sh: Math.round(u.shield), dd: u.dead ? 1 : 0, rs: r2(Math.max(0, u.respT)),
           ds: u.dash ? 1 : 0, mv: u.moving ? 1 : 0, rc: r2(u.recallT), ch: u.champ, sp: u.spirit ? r2(u.spirit.t) : 0, bx: u.spirit ? r2(u.spirit.bx) : 0, bz: u.spirit ? r2(u.spirit.bz) : 0, wu: u.windup ? 1 : 0, kl: u.kills, de: u.deaths, cs: u.cs, cr: this.canR(u) ? 1 : 0, tg: u.lastTgt && this.t - u.lastTgtT < 1.2 ? u.lastTgt : 0,
         });

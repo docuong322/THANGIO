@@ -532,6 +532,15 @@ export class Renderer {
         case 'rc': if (o) sfx('rc', o.position); break;
         case 'rcDone': this.fxRing(e.x, e.z, 2, 0x7fd0ff, 0.6); sfx('rcDone', e); break;
         case 'rcX': break;
+        case 'flash':
+          this.fxSpark(e.x, 1, e.z, 0xfff3a0, 3); this.fxSpark(e.tx, 1, e.tz, 0xfff3a0, 3.4);
+          this.fxThrust(e.x, e.z, Math.atan2(e.tz - e.z, e.tx - e.x), Math.hypot(e.tx - e.x, e.tz - e.z), 0xfff3a0, 0.3);
+          this.fxRing(e.tx, e.tz, 1.6, 0xffe680, 0.35); sfx('flash', e); break;
+        case 'ignite': this.fxRing(e.x, e.z, 1.4, 0xff7a2a, 0.5); this.fxSpark(e.x, 1.4, e.z, 0xff7a2a, 2.6); sfx('ignite', e); break;
+        case 'exhaust': this.fxRing(e.x, e.z, 1.5, 0xb06aff, 0.6); sfx('exhaust', e); break;
+        case 'heal': this.fxRing(e.x, e.z, 2.2, 0x6dff8a, 0.6); this.fxSpark(e.x, 1.6, e.z, 0x8dffa6, 2.6); if (o) this.fxText(o.position.x, 2.8, o.position.z, '+', '#7dff9a', 30); sfx('heal', e); break;
+        case 'barrier': this.fxRing(e.x, e.z, 1.8, 0xffd75a, 0.5); sfx('barrier', e); break;
+        case 'ghost': this.fxRing(e.x, e.z, 1.6, 0x7fd8ff, 0.4); sfx('ghost', e); break;
         case 'tower': sfx('kill'); break;
       }
     }
@@ -720,6 +729,17 @@ export class Renderer {
       d.ghost.position.set(gx, 0, gz); d.ghost.rotation.y += dt;
       d.tether.rotation.y = -Math.atan2(gz, gx); d.tether.scale.set(Math.max(0.01, Math.hypot(gx, gz)), 1, 0.25);
     }
+    // summoner status effects
+    if (!d.stat) {
+      const mk = (col, sc) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: col, blending: THREE.AdditiveBlending, depthWrite: false })); sp.scale.setScalar(sc); sp.visible = false; o.add(sp); return sp; };
+      d.stat = { burn: mk(0xff6a1a, 1.6), burn2: mk(0xffc03a, 0.9), ex: new THREE.Mesh(this.ringGeo, this.basic(0xb06aff, 0.8, false)), hs: new THREE.Mesh(this.ringGeo, this.basic(0x7fd8ff, 0.7)) };
+      d.stat.ex.visible = d.stat.hs.visible = false; d.stat.ex.position.y = 0.1; d.stat.hs.position.y = 0.06; o.add(d.stat.ex, d.stat.hs);
+    }
+    const st = d.stat, fl = Math.sin(this.time * 30) * 0.2;
+    st.burn.visible = st.burn2.visible = !!u.bn;
+    if (u.bn) { st.burn.position.set(0, 1.3 + u.ah + fl * 0.3, 0); st.burn.scale.setScalar(1.6 + fl); st.burn2.position.set(Math.sin(this.time * 9) * 0.3, 1.9 + u.ah + ((this.time * 2) % 1) * 0.8, 0); }
+    st.ex.visible = !!u.ex; if (u.ex) { st.ex.scale.setScalar(0.9 + Math.sin(this.time * 6) * 0.1); st.ex.rotation.y -= dt * 3; }
+    st.hs.visible = !!u.hs; if (u.hs) { st.hs.scale.setScalar(0.7 + ((this.time * 3) % 1) * 0.8); st.hs.material.opacity = 0.7 * (1 - ((this.time * 3) % 1)); }
     d.rc.visible = u.rc > 0;
     if (d.rc.visible) { d.rc.rotation.y += dt * 3; d.rc.material.opacity = 0.25 + 0.35 * (1 - u.rc / C.RECALL); d.rc.scale.y = 0.4 + 0.6 * (1 - u.rc / C.RECALL); }
   }
@@ -867,6 +887,12 @@ const SFX = {
   cdReady: (t, v) => { tone(t, 0.18, 1568, 1568, 0.06 * v, 'triangle'); tone(t + 0.06, 0.25, 2093, 2093, 0.05 * v, 'triangle'); },
   heart: (t, v) => { tone(t, 0.12, 70, 50, 0.4 * v); tone(t + 0.18, 0.12, 65, 45, 0.3 * v); },
   fb: (t, v) => { [196, 247, 294, 392].forEach((f, i) => tone(t + i * 0.09, 0.9, f, f, 0.16 * v, 'sawtooth')); tone(t, 1.4, 98, 97, 0.4 * v); },
+  flash: (t, v) => { tone(t, 0.18, 600, 2400, 0.14 * v, 'triangle'); noise(t, 0.2, 6000, 2000, 0.3 * v, 'bandpass', 3); tone(t + 0.05, 0.3, 3200, 3000, 0.06 * v, 'sine'); },
+  ignite: (t, v) => { noise(t, 0.6, 300, 1800, 0.45 * v, 'lowpass', 1); noise(t + 0.1, 0.5, 2000, 600, 0.2 * v, 'bandpass', 2); },
+  heal: (t, v) => { [784, 988, 1175].forEach((f, i) => tone(t + i * 0.05, 0.5, f, f, 0.1 * v, 'sine')); },
+  barrier: (t, v) => { tone(t, 0.6, 330, 660, 0.12 * v, 'triangle'); tone(t, 0.6, 495, 990, 0.06 * v, 'sine'); },
+  exhaust: (t, v) => { tone(t, 0.7, 300, 90, 0.2 * v, 'sawtooth'); noise(t, 0.5, 800, 200, 0.2 * v, 'lowpass', 2); },
+  ghost: (t, v) => { noise(t, 0.5, 400, 5000, 0.35 * v, 'bandpass', 2); tone(t, 0.4, 500, 1000, 0.05 * v, 'sine'); },
   shield: (t, v) => { tone(t, 0.3, 600, 1200, 0.08 * v, 'triangle'); },
   win: (t, v) => { [392, 523, 659, 784, 1046].forEach((f, i) => tone(t + i * 0.12, 0.8, f, f, 0.14 * v, 'triangle')); },
 };

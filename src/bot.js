@@ -14,6 +14,31 @@ export class Bot {
     I.casts.push({ k, dx: Math.cos(a), dz: Math.sin(a) });
   }
 
+  // summoner spells: returns true if one was cast this think
+  useSums(e, eAlive, ed, hpF, ehpF, home) {
+    const h = this.h, S = C.SUM;
+    if (this.diff === 0 && Math.random() < 0.6) return false;
+    for (const [slot, name] of h.sums.map((n, i) => [i ? 'f' : 'd', n])) {
+      if (h.cd[slot] > 0) continue;
+      const close = eAlive && ed < 7;
+      let go = false, dir = null;
+      if (name === 'ignite') go = eAlive && ed < S.ignite.range && (ehpF < 0.35 || (ehpF < 0.6 && hpF > ehpF + 0.2));
+      else if (name === 'exhaust') go = eAlive && ed < 4.5 && (hpF < 0.45 || ehpF < 0.4);
+      else if (name === 'heal') go = hpF < 0.22 && close;
+      else if (name === 'barrier') go = hpF < 0.2 && close;
+      else if (name === 'ghost') go = (hpF < 0.25 && close) || (eAlive && ehpF < 0.2 && ed > 4 && ed < 10);
+      else if (name === 'flash') {
+        if (hpF < 0.15 && close) { go = true; dir = { x: home, z: 0 }; }
+        else if (this.diff === 2 && eAlive && ehpF < 0.15 && ed > 3 && ed < 7.5) { go = true; dir = { x: e.x - h.x, z: e.z - h.z }; }
+      }
+      if (!go) continue;
+      if (dir) { const l = Math.hypot(dir.x, dir.z) || 1; h.input.casts.push({ k: slot, dx: dir.x / l, dz: dir.z / l }); }
+      else h.input.casts.push({ k: slot, auto: true });
+      return name === 'flash';
+    }
+    return false;
+  }
+
   update(dt) {
     const s = this.sim, h = this.h, I = h.input;
     this.think -= dt;
@@ -48,6 +73,8 @@ export class Bot {
       const side = perp >= 0 ? 1 : -1;
       I.mx = p.dz * side; I.mz = -p.dx * side; return;
     }
+
+    if (this.useSums(e, eAlive, ed, hpF, ehpF, home)) return;
 
     // Retreat when low; recall when safe
     const fountX = home * C.FOUNT_X;

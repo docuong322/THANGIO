@@ -4,7 +4,7 @@ import '@fontsource/be-vietnam-pro/vietnamese-900.css';
 import '@fontsource/be-vietnam-pro/latin-600.css';
 import '@fontsource/be-vietnam-pro/latin-800.css';
 import '@fontsource/be-vietnam-pro/latin-900.css';
-import { Sim, C } from './sim.js';
+import { Sim, C, SUM_NAMES } from './sim.js';
 import { Bot } from './bot.js';
 import { Renderer, initAudio, setSfx, setListener, sfx } from './render.js';
 
@@ -26,9 +26,26 @@ const KIT = {
   anh: { cd: [C.A.Q.cd, C.A.W.cd, C.A.E.cd, C.A.R.cd], noAim: 'e',
     icons: ['M3 12h13M12 7l5 5-5 5M19 6v12', 'M4 16c3-8 13-8 16 0M6 20c3-5 9-5 12 0M12 4v4', 'M8 20v-9a4 4 0 0 1 8 0v9l-2-2-2 2-2-2zM10.5 11v1M13.5 11v1', 'M3 17 21 7M15 5l6 2-2 6M3 12l5 5'] },
 };
-let MAXCD = KIT.em.cd, curKit = 'em';
+const SUMS = {
+  flash: { name: 'Tốc Biến', col: ['#ffe066', '#a8740a'], icon: 'M13 2 5 13h6l-1 9 8-12h-6z', aim: true },
+  ignite: { name: 'Thiêu Đốt', col: ['#ff8a3a', '#8a1d0a'], icon: 'M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-4 2.5-5.5 0 2 1 3 2.2 3.2C11.4 8.5 10.8 6 12 3z' },
+  heal: { name: 'Hồi Máu', col: ['#6dff8a', '#11703a'], icon: 'M12 5v14M5 12h14' },
+  barrier: { name: 'Lá Chắn', col: ['#ffd75a', '#7a5a10'], icon: 'M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z' },
+  exhaust: { name: 'Kiệt Sức', col: ['#c08aff', '#4a1a7a'], icon: 'M6 7c3 2 9 2 12 0M7 12c3 2 7 2 10 0M9 17c2 1.5 4 1.5 6 0' },
+  ghost: { name: 'Tăng Tốc', col: ['#7fd8ff', '#14507a'], icon: 'M4 8h9M2 12h11M5 16h8M15 6l5 6-5 6' },
+};
+let MAXCD = KIT.em.cd.concat([45, 40]), curKit = 'em', curSums = '';
+function setSums(sm) {
+  const key = (sm || []).join(); if (key === curSums) return; curSums = key;
+  sm.forEach((n, i) => {
+    const el = $('#b-' + 'df'[i]), S = SUMS[n]; if (!el || !S) return;
+    el.querySelector('svg path').setAttribute('d', S.icon);
+    el.style.background = `radial-gradient(circle at 50% 30%, ${S.col[0]}, ${S.col[1]} 75%)`;
+    el.title = S.name; MAXCD[4 + i] = C.SUM[n].cd;
+  });
+}
 function setKit(ch) {
-  if (curKit === ch) return; curKit = ch; MAXCD = KIT[ch].cd;
+  if (curKit === ch) return; curKit = ch; for (let i = 0; i < 4; i++) MAXCD[i] = KIT[ch].cd[i];
   ['q', 'w', 'e', 'r'].forEach((k, i) => { const p = document.querySelector('#b-' + k + ' svg path'); if (p) p.setAttribute('d', KIT[ch].icons[i]); });
 }
 
@@ -43,6 +60,25 @@ function seg(id, val, on) {
 }
 seg('#champ', G.pick, v => { G.pick = v; store.set('champ', v); });
 seg('#diff', G.diff, v => { G.diff = v; store.set('diff', v); });
+// summoner spell picker: tap to choose two (first = D, second = F)
+G.sums = store.get('sums', ['flash', 'ignite']).filter(n => SUM_NAMES.includes(n)).slice(0, 2);
+if (G.sums.length < 2) G.sums = ['flash', 'ignite'];
+function drawSumPick() {
+  $('#sumpick').innerHTML = SUM_NAMES.map(n => {
+    const S = SUMS[n], i = G.sums.indexOf(n);
+    return `<button data-n="${n}" class="${i >= 0 ? 'on' : ''}"><i style="background:radial-gradient(circle at 50% 30%,${S.col[0]},${S.col[1]} 75%)"><svg viewBox="0 0 24 24"><path d="${S.icon}"/></svg></i>${S.name}${i >= 0 ? `<b>${'DF'[i]}</b>` : ''}</button>`;
+  }).join('');
+}
+$('#sumpick').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const n = b.dataset.n, i = G.sums.indexOf(n);
+  if (i >= 0) { if (G.sums.length > 1) G.sums.splice(i, 1); }
+  else { G.sums.push(n); if (G.sums.length > 2) G.sums.shift(); }
+  if (G.sums.length < 2) G.sums.push(SUM_NAMES.find(x => !G.sums.includes(x)));
+  store.set('sums', G.sums); drawSumPick();
+});
+drawSumPick();
+const randSums = () => { const a = SUM_NAMES.slice().sort(() => Math.random() - 0.5); return Math.random() < 0.7 ? ['flash', a.find(x => x !== 'flash')] : a.slice(0, 2); };
 seg('#quality', store.get('q', 1), v => { R.setQuality(v); store.set('q', v); });
 seg('#sound', store.get('snd', 1), v => { setSfx(!!v); store.set('snd', v); });
 let vibOn = true;
@@ -51,18 +87,19 @@ function buzz(ms) { if (vibOn && navigator.vibrate) try { navigator.vibrate(ms);
 
 // ================================================================ game setup
 function startDemo() {
-  G.mode = 'menu'; G.sim = new Sim(Math.random() < 0.5 ? ['em', 'anh'] : ['anh', 'em']); G.myTeam = 0; G.over = false;
+  G.mode = 'menu'; G.sim = new Sim(Math.random() < 0.5 ? ['em', 'anh'] : ['anh', 'em'], [randSums(), randSums()]); G.myTeam = 0; G.over = false;
   G.bots = [new Bot(G.sim, G.sim.heroes[0], 1), new Bot(G.sim, G.sim.heroes[1], 1)];
   R.reset(); R.names = ['Xanh', 'Đỏ'];
 }
-function startGame(mode, picks) {
+function startGame(mode, picks, sums) {
   initAudio();
   G.mode = mode; G.over = false; G.paused = false; G.snaps = []; G.evq = []; G.netEv = [];
   R.reset();
   if (mode === 'guest') { G.myTeam = 1; G.sim = null; G.bots = []; R.names = ['Chủ phòng', 'Bạn']; }
   else {
     G.picks = picks || [G.pick, Math.random() < 0.5 ? 'em' : 'anh'];
-    G.sim = new Sim(G.picks); G.myTeam = 0;
+    G.sumsAll = sums || [G.sums, randSums()];
+    G.sim = new Sim(G.picks, G.sumsAll); G.myTeam = 0;
     G.bots = mode === 'ai' ? [new Bot(G.sim, G.sim.heroes[1], G.diff)] : [];
     R.names = [null, mode === 'ai' ? ['Máy dễ', 'Máy', 'Máy khó'][G.diff] : 'Đối thủ'];
   }
@@ -87,7 +124,7 @@ $('#menuBtn').onclick = () => {
 };
 $('#again').onclick = () => {
   if (G.endKind === 'pause') { G.paused = false; showScreen(null); return; }
-  if (G.mode === 'host') { G.sim = new Sim(G.picks); G.over = false; R.reset(); showScreen(null); banner('Trận mới', '#f5e3b0'); return; }
+  if (G.mode === 'host') { G.sim = new Sim(G.picks, G.sumsAll); G.over = false; R.reset(); showScreen(null); banner('Trận mới', '#f5e3b0'); return; }
   if (G.mode === 'guest') return;
   startGame(G.mode, G.mode === 'ai' ? [G.pick, Math.random() < 0.5 ? 'em' : 'anh'] : null);
 };
@@ -145,7 +182,7 @@ $('#host').onclick = async () => {
         conn.on('data', function hello(d) {
           if (!d || !d.hello) return;
           conn.off('data', hello);
-          wireConn(conn, 'host'); startGame('host', [G.pick, d.hello === 'anh' ? 'anh' : 'em']);
+          wireConn(conn, 'host'); startGame('host', [G.pick, d.hello === 'anh' ? 'anh' : 'em'], [G.sums, Array.isArray(d.sums) ? d.sums.slice(0, 2) : ['flash', 'ignite']]);
         });
       });
     });
@@ -162,7 +199,7 @@ $('#join').onclick = async () => {
     const peer = net.peer = new Peer();
     peer.on('open', () => {
       const conn = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
-      conn.on('open', () => { wireConn(conn, 'guest'); conn.send({ hello: G.pick }); startGame('guest'); });
+      conn.on('open', () => { wireConn(conn, 'guest'); conn.send({ hello: G.pick, sums: G.sums }); startGame('guest'); });
     });
     peer.on('error', lobbyErr);
   } catch (e) { lobbyErr(e); }
@@ -178,7 +215,7 @@ function hostRecv(d) {
   if (d.rc) I.rc = true;
   if (d.tx != null) { I.tx = +d.tx; I.tz = +d.tz; }
   if (d.tid) I.tid = d.tid;
-  if (Array.isArray(d.c)) for (const c of d.c.slice(0, 4)) if ('qwer'.includes(c.k)) I.casts.push({ k: c.k, dx: +c.dx || 0, dz: +c.dz || 0, auto: !!c.auto });
+  if (Array.isArray(d.c)) for (const c of d.c.slice(0, 4)) if (['q', 'w', 'e', 'r', 'd', 'f'].includes(c.k)) I.casts.push({ k: c.k, dx: +c.dx || 0, dz: +c.dz || 0, auto: !!c.auto });
 }
 function guestRecv(d) {
   if (d.pong) { G.ping = Math.round(performance.now() - d.pong); return; }
@@ -215,7 +252,7 @@ addEventListener('keydown', e => {
   IN.keys[e.key] = true;
   if (G.mode === 'menu' || G.over) return;
   if (k === ' ') { IN.atkKey = true; e.preventDefault(); }
-  if ('qwer'.includes(k) && k.length === 1 && !e.repeat) queueCast(k, mouseDir());
+  if ('qwerdf'.includes(k) && k.length === 1 && !e.repeat) queueCast(k, mouseDir());
   if (k === 'z') IN.minHeld = true;
   if (k === 'x') IN.towHeld = true;
   if (k === 'b' && !e.repeat) IN.rc = true;
@@ -270,18 +307,19 @@ ctl.addEventListener('pointerdown', e => {
   }
   if (joyId === null && e.clientX < innerWidth * 0.5) {
     joyId = e.pointerId; joyBase = { x: e.clientX, y: e.clientY };
-    joyEl.style.left = (e.clientX - 65) + 'px'; joyEl.style.top = (e.clientY - 65) + 'px'; joyEl.style.bottom = 'auto';
+    const jh = joyEl.offsetWidth / 2; joyEl.style.left = (e.clientX - jh) + 'px'; joyEl.style.top = (e.clientY - jh) + 'px'; joyEl.style.bottom = 'auto';
   }
 });
 addEventListener('pointermove', e => {
   if (e.pointerId === joyId) {
-    let dx = e.clientX - joyBase.x, dy = e.clientY - joyBase.y; const l = Math.hypot(dx, dy), m = 52;
-    if (l > m) { joyBase.x += dx - dx / l * m; joyBase.y += dy - dy / l * m; joyEl.style.left = (joyBase.x - 65) + 'px'; joyEl.style.top = (joyBase.y - 65) + 'px'; dx = dx / l * m; dy = dy / l * m; }
+    let dx = e.clientX - joyBase.x, dy = e.clientY - joyBase.y; const l = Math.hypot(dx, dy), m = joyEl.offsetWidth * 0.4;
+    if (l > m) { joyBase.x += dx - dx / l * m; joyBase.y += dy - dy / l * m; const jh = joyEl.offsetWidth / 2; joyEl.style.left = (joyBase.x - jh) + 'px'; joyEl.style.top = (joyBase.y - jh) + 'px'; dx = dx / l * m; dy = dy / l * m; }
     knob.style.transform = `translate(${dx}px,${dy}px)`;
     IN.joy = l > 8 ? { x: dx / m, y: dy / m } : { x: 0, y: 0 };
   } else if (e.pointerId === aim.id) {
     aim.dx = e.clientX - aim.sx; aim.dy = e.clientY - aim.sy;
-    if (Math.hypot(aim.dx, aim.dy) > 18 && aim.k !== KIT[curKit].noAim) { aim.drag = true; $('#cancel').classList.remove('hide'); }
+    const sumAim = aim.k === 'd' || aim.k === 'f' ? SUMS[curSums.split(',')['df'.indexOf(aim.k)]]?.aim : true;
+    if (Math.hypot(aim.dx, aim.dy) > 18 && aim.k !== KIT[curKit].noAim && sumAim) { aim.drag = true; $('#cancel').classList.remove('hide'); }
     const cr = $('#cancel').getBoundingClientRect();
     aim.cancel = aim.drag && e.clientX > cr.left - 10 && e.clientX < cr.right + 10 && e.clientY > cr.top - 10 && e.clientY < cr.bottom + 10;
     $('#cancel').classList.toggle('hot', aim.cancel);
@@ -337,7 +375,7 @@ function applyInput(h, d) {
 const els = {
   kb: $('#kb'), kr: $('#kr'), clock: $('#clock'), lv: $('#s-lv'), cs: $('#s-cs'), kd: $('#s-kd'), xp: $('#xpbar'),
   dead: $('#dead'), deadT: $('#dead-t'), ping: $('#ping'), rotate: $('#rotate'),
-  sk: ['q', 'w', 'e', 'r'].map(k => { const el = $('#b-' + k); return { el, cd: el.querySelector('.cd'), t: el.querySelector('.cdt') }; }),
+  sk: ['q', 'w', 'e', 'r', 'd', 'f'].map(k => { const el = $('#b-' + k); return { el, cd: el.querySelector('.cd'), t: el.querySelector('.cdt') }; }),
   pips: [...document.querySelectorAll('#b-q .pip i')],
   min: $('#b-min'), tow: $('#b-tow'), rcEl: $('#recall'), rcBar: $('#recall-bar'), mm: $('#mm'),
 };
@@ -368,7 +406,7 @@ function hud(v) {
   setText(els.kb, String(v.sc[0])); setText(els.kr, String(v.sc[1]));
   const t = Math.floor(v.t); setText(els.clock, `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
   if (!me) return;
-  setKit(me.ch || 'em');
+  setKit(me.ch || 'em'); if (me.sm) setSums(me.sm);
   setText(els.lv, String(me.lv)); setText(els.cs, String(me.cs)); setText(els.kd, `${me.kl}/${me.de}`);
   els.xp.style.width = (me.lv >= 13 ? 100 : me.xp / me.xn * 100) + '%';
   els.dead.classList.toggle('hide', !me.dd);
@@ -388,13 +426,15 @@ function hud(v) {
   if (aim.id != null && aim.drag && !me.dd) {
     const w = screenToWorldDir(aim.dx, aim.dy), a = Math.atan2(w.z, w.x);
     const anh = me.ch === 'anh', A = C.A;
-    const len = anh ? (aim.k === 'q' ? (me.qs >= 2 ? A.Q.dash : A.Q.len) : aim.k === 'w' ? A.W.range : A.R.dist)
+    const isSum = aim.k === 'd' || aim.k === 'f';
+    const len = isSum ? C.SUM.flash.dist : anh ? (aim.k === 'q' ? (me.qs >= 2 ? A.Q.dash : A.Q.len) : aim.k === 'w' ? A.W.range : A.R.dist)
       : aim.k === 'q' ? (me.qs >= 2 ? C.T.range : C.Q.len) : aim.k === 'w' ? 3 : aim.k === 'e' ? C.E.range : C.R.range;
-    const wide = anh ? (aim.k === 'w' ? 5 : aim.k === 'r' ? 3 : aim.k === 'q' && me.qs >= 2 ? 2.6 : 1.2) : aim.k === 'w' ? 2.5 : aim.k === 'q' && me.qs >= 2 ? 2.4 : 1.2;
+    const wide = isSum ? 1 : anh ? (aim.k === 'w' ? 5 : aim.k === 'r' ? 3 : aim.k === 'q' && me.qs >= 2 ? 2.6 : 1.2) : aim.k === 'w' ? 2.5 : aim.k === 'q' && me.qs >= 2 ? 2.4 : 1.2;
     R.showAim(!aim.cancel, me.x, me.z, a, len, wide);
   } else if (aim.id != null && !me.dd) {
     const anh = me.ch === 'anh', A = C.A, k = aim.k;
-    const len = anh ? (k === 'q' ? (me.qs >= 2 ? A.Q.dash : A.Q.len) : k === 'w' ? A.W.range : k === 'r' ? A.R.dist : 0)
+    const sn = k === 'd' || k === 'f' ? curSums.split(',')['df'.indexOf(k)] : null;
+    const len = sn ? (sn === 'flash' ? C.SUM.flash.dist : sn === 'ignite' || sn === 'exhaust' ? C.SUM[sn].range : 0) : anh ? (k === 'q' ? (me.qs >= 2 ? A.Q.dash : A.Q.len) : k === 'w' ? A.W.range : k === 'r' ? A.R.dist : 0)
       : k === 'q' ? (me.qs >= 2 ? C.T.range : C.Q.len) : k === 'w' ? 3 : k === 'e' ? C.E.range : C.R.range;
     if (len) R.showAim(true, me.x, me.z, 0, len, 0.001); else R.showAim(false);
   } else R.showAim(false);
@@ -486,6 +526,35 @@ function frame(now) {
     }
   }
 }
+// ---------------------------------------------------------------- button layout
+// Proportions measured from a mobile MOBA layout: big attack button bottom-right,
+// skills on an arc to its left, ultimate on top, summoners and recall further left.
+// Offsets are in units of the attack button radius (x right, y up).
+const LAYOUT = {
+  atk: [0, 0, 1], q: [-2.8, -0.57, 0.63], w: [-2.29, 0.71, 0.63], e: [-1.29, 2.0, 0.63], r: [0.14, 2.71, 0.66],
+  min: [-1.34, -1.31, 0.42], tow: [1.0, 1.37, 0.42], d: [-4.06, 0.71, 0.5], f: [-4.51, -0.86, 0.5], rc: [-5.86, -0.8, 0.5],
+  cancel: [-1.7, 4.1, 0.55],
+};
+function layoutButtons() {
+  const W = innerWidth, H = innerHeight;
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;padding-right:env(safe-area-inset-right,0px);padding-bottom:env(safe-area-inset-bottom,0px)';
+  document.body.appendChild(probe);
+  const ps = getComputedStyle(probe), sr = parseFloat(ps.paddingRight) || 0, sb = parseFloat(ps.paddingBottom) || 0; probe.remove();
+  const r = Math.max(34, Math.min(70, H * 0.105, W * 0.062));
+  const cx = W - sr - r * 2.2, cy = sb + r * 1.9;
+  for (const [k, [dx, dy, sz]] of Object.entries(LAYOUT)) {
+    const el = k === 'cancel' ? $('#cancel') : $('#b-' + k); if (!el) continue;
+    const d = Math.round(r * 2 * sz);
+    el.style.width = el.style.height = d + 'px'; el.style.setProperty('--s', d + 'px');
+    el.style.left = Math.round(cx + dx * r) + 'px'; el.style.bottom = Math.round(cy + dy * r) + 'px';
+    el.style.right = el.style.top = 'auto';
+  }
+  document.documentElement.style.setProperty('--joy', Math.round(r * 3) + 'px');
+}
+addEventListener('resize', layoutButtons);
+layoutButtons();
+
 window.__game = G; window.__R = R;
 startDemo();
 requestAnimationFrame(frame);
