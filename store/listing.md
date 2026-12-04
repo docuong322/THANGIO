@@ -32,7 +32,9 @@ Không quảng cáo. Không thu thập dữ liệu.
 ## Ảnh
 - Biểu tượng 512×512: `store/icon-512.png`
 - Hình ảnh nổi bật 1024×500: `store/feature-graphic-1024x500.png`
-- Ảnh chụp màn hình điện thoại: `store/screenshot-1.png` … `screenshot-3.png` (cần ít nhất 2 ảnh)
+- Ảnh chụp màn hình điện thoại (1920×1080, đúng chuẩn 16:9): `store/screenshot-1.png` … `screenshot-6.png`
+  1. Menu chọn tướng · 2. Combo lốc xoáy hất tung · 3. Tuyệt chiêu chém trên không · 4. Anh Trai xuất hồn, lướt kiếm · 5. Đổ máu đầu tiên · 6. Đẩy lính phá trụ
+- Ảnh icon, ảnh nổi bật và nhân vật đều dựng từ mô hình 3D chibi trong game (`tools/art.html`), không dùng hình của game khác.
 
 ## Bảng câu hỏi trong Play Console
 - **Quảng cáo:** Không có quảng cáo

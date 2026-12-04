@@ -18,10 +18,10 @@ function canvasTex(w, h, draw, repeat) {
 function rng(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 
 export class Renderer {
-  constructor(canvas, overlay) {
+  constructor(canvas, overlay, opts = {}) {
     this.canvas = canvas; this.ov = overlay; this.ctx = overlay.getContext('2d');
     this.quality = 1;
-    this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: !!opts.alpha, preserveDrawingBuffer: !!opts.alpha });
     this.r.outputColorSpace = THREE.SRGBColorSpace;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x24375c);
@@ -270,7 +270,7 @@ export class Renderer {
     add(new THREE.CylinderGeometry(0.26, 0.42, 0.34, 12, 1, true), new THREE.MeshToonMaterial({ color: anh ? 0x2a2433 : T.dark, gradientMap: this.grad, side: THREE.DoubleSide }), 0, 0.36, 0);
     add(S(0.34, 14, 12), robe, 0, 0.62, 0).scale.set(1, 1.05, 1);
     add(new THREE.TorusGeometry(0.3, 0.06, 6, 18), gold, 0, 0.48, 0).rotation.x = Math.PI / 2;
-    add(new THREE.BoxGeometry(0.04, 0.3, 0.14), cloth, 0.32, 0.7, 0);
+    const col = add(new THREE.TorusGeometry(0.17, 0.035, 5, 14, Math.PI), cloth, 0.2, 0.86, 0); col.rotation.set(Math.PI / 2, 0.6, Math.PI / 2);
     if (!anh) { // shoulder guard on the left
       const pad = add(new THREE.SphereGeometry(0.2, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), this.toon(0xd3dcec), 0, 0.85, -0.3);
       pad.rotation.x = -0.6;
@@ -284,8 +284,8 @@ export class Renderer {
     cap.rotation.y = Math.PI;
     add(new THREE.SphereGeometry(0.465, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.24), hair, -0.03, 0.04, 0, head);
     for (let i = 0; i < 5; i++) {
-      const b = add(new THREE.ConeGeometry(0.1, 0.28, 5), hair, 0.36, 0.25 - Math.abs(i - 2) * 0.03, (i - 2) * 0.13, head);
-      b.rotation.z = -2.5; b.rotation.x = (i - 2) * 0.25;
+      const b = add(new THREE.ConeGeometry(0.075, 0.2, 5), hair, 0.33, 0.27 - Math.abs(i - 2) * 0.025, (i - 2) * 0.12, head);
+      b.rotation.z = -2.3; b.rotation.x = (i - 2) * 0.3;
     }
     // eyes (big, with highlights), blush, mouth
     const eyeM = this.toon(0x1d1630), whiteM = new THREE.MeshBasicMaterial({ color: 0xffffff }), irisM = this.toon(anh ? 0xc23a4a : 0x3a8be0);

@@ -80,3 +80,13 @@ Bật **Settings → Pages → Source: GitHub Actions**. Mỗi lần đẩy lên
 
 - Đây là tướng và bản đồ tự thiết kế, không dùng tên, hình ảnh hay tài sản của Riot Games. Đừng thêm tên "Yasuo", "League of Legends" hay "Tốc Chiến" vào app hay trang CH Play, vì app có thể bị gỡ do vi phạm thương hiệu.
 - Chơi online dùng máy chủ ghép nối miễn phí của PeerJS. Một số mạng 4G chặn kết nối trực tiếp; khi đó hãy thử Wi-Fi.
+
+## Làm lại ảnh cho CH Play
+
+Ảnh icon và ảnh nổi bật được dựng từ chính mô hình chibi trong game:
+
+```bash
+npx vite
+```
+
+Mở `http://localhost:5173/tools/art.html?m=icon` (hoặc `m=feature`, `m=fg`, `m=bg`) rồi chụp khung hình. Sau khi thay ảnh trong `assets/`, chạy `npx capacitor-assets generate --android` để tạo lại icon Android.

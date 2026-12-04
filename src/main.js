@@ -486,7 +486,7 @@ function frame(now) {
     }
   }
 }
-window.__game = G;
+window.__game = G; window.__R = R;
 startDemo();
 requestAnimationFrame(frame);
 
