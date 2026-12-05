@@ -1,4 +1,4 @@
-# Thần Gió Solo
+# HASAGY
 
 Game đối kháng 1 đấu 1 kiểu MOBA trên điện thoại. Hai kiếm khách gió đấu trên một cây cầu băng, có lính, trụ và bình máu.
 
@@ -64,7 +64,7 @@ Mỗi lần build, mã phiên bản (versionCode) tự tăng, nên lần nào c�
 ### 3. Tạo app trên Google Play Console
 
 1. Đăng ký tài khoản nhà phát triển tại play.google.com/console (phí 25 USD, trả một lần).
-2. **Tạo ứng dụng**: tên `Thần Gió Solo`, loại Trò chơi, Miễn phí.
+2. **Tạo ứng dụng**: tên `HASAGY`, loại Trò chơi, Miễn phí.
 3. **Thiết lập ứng dụng**: điền theo `store/listing.md`.
    - Chính sách quyền riêng tư: `https://<tên-github>.github.io/<tên-repo>/privacy.html`
    - Quảng cáo: Không. Quyền truy cập: không cần tài khoản.

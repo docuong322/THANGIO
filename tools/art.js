@@ -89,7 +89,7 @@ function featureTitle() {
   return `
   <defs><linearGradient id="tt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6d8"/><stop offset=".55" stop-color="#f3cf6a"/><stop offset="1" stop-color="#c2862a"/></linearGradient></defs>
   <rect x="0" y="${H - 92}" width="${W}" height="92" fill="#05070d" opacity=".55"/>
-  <text x="${W / 2}" y="${H - 38}" text-anchor="middle" font-family="Be Vietnam Pro" font-weight="900" font-size="58" fill="url(#tt)" stroke="#2a1600" stroke-width="3" paint-order="stroke">THẦN GIÓ SOLO</text>
+  <text x="${W / 2}" y="${H - 38}" text-anchor="middle" font-family="Be Vietnam Pro" font-weight="900" font-size="58" fill="url(#tt)" stroke="#2a1600" stroke-width="3" paint-order="stroke">HASAGY</text>
   <text x="${W * 0.25}" y="${H - 14}" text-anchor="middle" font-family="Be Vietnam Pro" font-weight="700" font-size="18" fill="#9ff4ff">EM TRAI · GIÓ</text>
   <text x="${W * 0.75}" y="${H - 14}" text-anchor="middle" font-family="Be Vietnam Pro" font-weight="700" font-size="18" fill="#ff8a98">ANH TRAI · HỒN</text>`;
 }

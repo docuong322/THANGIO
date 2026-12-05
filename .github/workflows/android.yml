@@ -83,7 +83,7 @@ jobs:
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: com.cngdm.yssl
+          packageName: com.cngdm.hasagi
           releaseFiles: android/app/build/outputs/bundle/release/*.aab
           track: internal
           status: draft

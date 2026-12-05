@@ -1,4 +1,4 @@
-package com.cngdm.yssl;
+package com.cngdm.hasagi;
 
 import android.os.Bundle;
 import android.view.WindowManager;

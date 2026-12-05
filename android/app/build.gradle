@@ -1,10 +1,10 @@
 apply plugin: 'com.android.application'
 
 android {
-    namespace = "com.cngdm.yssl"
+    namespace = "com.cngdm.hasagi"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.cngdm.yssl"
+        applicationId "com.cngdm.hasagi"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // CI sets these; local builds fall back to 1 / 1.0.0
