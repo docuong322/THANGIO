@@ -355,7 +355,18 @@ export class Renderer {
     this.outline(body, 0.035);
 
     const sh = new THREE.Mesh(new THREE.SphereGeometry(1.0, 14, 10), this.basic(0xbfe8ff, 0.22)); sh.position.y = 0.9; sh.visible = false; g.add(sh);
-    const rc = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 2.6, 16, 1, true), this.basic(0x7fd0ff, 0.5, true, this.windTex)); rc.position.y = 1.3; rc.visible = false;
+    // recall: light pillar + rotating rune circle + rising motes
+    const rc = new THREE.Group(); rc.visible = false;
+    const ptex = this.windTex.clone(); ptex.needsUpdate = true;
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.1, 6, 20, 1, true), this.basic(0x2a8de8, 0.5, false, ptex)); pillar.position.y = 3; rc.add(pillar);
+    const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.6, 6, 14, 1, true), this.basic(0xe8f8ff, 0.5)); inner.position.y = 3; rc.add(inner);
+    const runeA = new THREE.Mesh(this.ringGeo, this.basic(0x8fdcff, 0.95, false)); runeA.scale.setScalar(1.7); runeA.position.y = 0.07; rc.add(runeA);
+    const runeB = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.15, 6), this.basic(0xcff0ff, 0.9, false)); runeB.rotation.x = -Math.PI / 2; runeB.position.y = 0.08; rc.add(runeB);
+    const pad = new THREE.Mesh(this.discGeo, this.basic(0x2a8de8, 0.4, false)); pad.scale.setScalar(1.7); pad.position.y = 0.05; rc.add(pad);
+    const topGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0x9fe0ff, blending: THREE.AdditiveBlending, depthWrite: false })); topGlow.scale.set(3, 3, 1); topGlow.position.y = 1.4; rc.add(topGlow);
+    const motes = [];
+    for (let i = 0; i < 8; i++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xcff4ff, blending: THREE.AdditiveBlending, depthWrite: false })); m.scale.setScalar(0.35); m.userData.a = i / 8 * TAU; m.userData.o = i / 8; rc.add(m); motes.push(m); }
+    rc.userData = { pillar, inner, runeA, runeB, pad, topGlow, motes };
     g.scale.setScalar(1.3);
     const ring = new THREE.Mesh(this.ringGeo, this.basic(isMe ? 0x7dff9a : T.glow, 0.85, false)); ring.scale.setScalar(0.85); ring.position.y = 0.05;
     const shadow = new THREE.Mesh(this.discGeo, new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, depthWrite: false })); shadow.scale.setScalar(0.95); shadow.position.y = 0.04;
@@ -424,12 +435,25 @@ export class Renderer {
   makeProj(k, team) {
     const T = TEAM[team];
     if (k === 'tor') {
-      const g = new THREE.Group();
-      for (let i = 0; i < 3; i++) {
-        const m = new THREE.Mesh(new THREE.CylinderGeometry(0.55 + i * 0.4, 0.2 + i * 0.25, 1.1, 14, 1, true), this.basic(0xd8f4ff, 0.75 - i * 0.15, true, this.windTex));
-        m.position.y = 0.5 + i * 0.85; g.add(m);
+      // big layered funnel + orbiting debris + glow, so the tornado reads clearly from the camera
+      const g = new THREE.Group(), layers = [];
+      for (let i = 0; i < 5; i++) {
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(0.45 + i * 0.42, 0.2 + i * 0.36, 0.95, 16, 1, true),
+          i % 2 ? this.basic(0xffffff, 0.9 - i * 0.08, true, this.windTex) : this.basic(0x2f9be8, 0.62 - i * 0.06, false, this.windTex));
+        m.position.y = 0.45 + i * 0.78; g.add(m); layers.push(m);
       }
-      g.userData.spin = true; return g;
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.12, 4, 10, 1, true), this.basic(0xeaffff, 0.5, true, this.windTex));
+      core.position.y = 2; g.add(core);
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0x9fefff, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.8 }));
+      glow.scale.set(4.2, 5, 1); glow.position.y = 2; g.add(glow);
+      const dust = new THREE.Mesh(this.ringGeo, this.basic(0xdff8ff, 0.7)); dust.scale.setScalar(1.6); dust.position.y = 0.06; g.add(dust);
+      const debris = [];
+      for (let i = 0; i < 10; i++) {
+        const d = new THREE.Mesh(new THREE.TetrahedronGeometry(0.09 + (i % 3) * 0.04), i % 2 ? this.toon(0xffffff) : this.toon(0x9fd8ff));
+        d.userData.a = i / 10 * TAU; d.userData.h = 0.3 + (i * 0.37) % 3.3; d.userData.r = 0.5 + (i % 4) * 0.35; g.add(d); debris.push(d);
+      }
+      g.userData = { spin: true, tor: true, layers, debris, dust, glow };
+      return g;
     }
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: T.glow, blending: THREE.AdditiveBlending, depthWrite: false }));
     sp.scale.setScalar(k === 'tsh' ? 1.6 : 0.7); sp.userData.y = k === 'tsh' ? 2.6 : 0.9;
@@ -513,7 +537,7 @@ export class Renderer {
           this.fxText(tgt ? tgt.position.x : e.x, 2.8, tgt ? tgt.position.z : e.z, String(e.a), col, e.c ? 28 : toMe ? 17 : 19, !!e.c);
           break;
         }
-        case 'air': if (o) this.fxRing(o.position.x, o.position.z, 1.6, 0xffffff, 0.4); sfx('air', o ? o.position : null); break;
+        case 'air': if (o) { this.fxRing(o.position.x, o.position.z, 2.2, 0xffffff, 0.5); this.fxRing(o.position.x, o.position.z, 1.4, 0x9fefff, 0.7, 0.4); this.fxSpark(o.position.x, 1.2, o.position.z, 0xbfefff, 2.6); } sfx('air', o ? o.position : null); break;
         case 'block': this.fxSpark(e.x, 1.2, e.z, 0xbfefff, 2); sfx('block', e); break;
         case 'shield': if (o) sfx('shield', o.position); break;
         case 'aQ': if (o) { o.userData.anim = 0.25; o.userData.animK = 'q'; } this.fxThrust(e.x, e.z, e.f, C.A.Q.len, 0xffd0d8); sfx('aQ', e); if (e.h) sfx('clang', e); break;
@@ -529,8 +553,8 @@ export class Renderer {
         case 'die': this.fxSpark(e.x, 0.6, e.z, 0xffffff, 1.2); break;
         case 'kill': sfx(e.tm === this.myTeam ? 'kill' : 'dead'); break;
         case 'tsh': sfx('tsh', e); break;
-        case 'rc': if (o) sfx('rc', o.position); break;
-        case 'rcDone': this.fxRing(e.x, e.z, 2, 0x7fd0ff, 0.6); sfx('rcDone', e); break;
+        case 'rc': if (o) { sfx('rc', o.position); this.fxRing(o.position.x, o.position.z, 2.4, 0x7fd0ff, 0.5); } break;
+        case 'rcDone': this.fxRing(e.x, e.z, 3, 0x7fd0ff, 0.7); this.fxRing(e.x, e.z, 1.6, 0xffffff, 0.5, 0.5); this.fxSpark(e.x, 1.5, e.z, 0xbfefff, 4.5); sfx('rcDone', e); break;
         case 'rcX': break;
         case 'flash':
           this.fxSpark(e.x, 1, e.z, 0xfff3a0, 3); this.fxSpark(e.tx, 1, e.tz, 0xfff3a0, 3.4);
@@ -593,7 +617,14 @@ export class Renderer {
       let o = this.objs.get(key);
       if (!o) { o = this.makeProj(p.k, p.tm); this.scene.add(o); this.objs.set(key, o); o.position.set(p.x, o.userData.y || 0, p.z); }
       o.position.x = p.x; o.position.z = p.z;
-      if (o.userData.spin) o.rotation.y -= dt * 14;
+      if (o.userData.tor) {
+        const u = o.userData, t = this.time;
+        u.layers.forEach((m, i) => { m.rotation.y -= dt * (16 - i * 2); m.position.x = Math.sin(t * 9 + i) * 0.12 * i; });
+        u.debris.forEach(d => { d.userData.a += dt * (9 - d.userData.r * 2); const r = d.userData.r + d.userData.h * 0.22; d.position.set(Math.cos(d.userData.a) * r, d.userData.h, Math.sin(d.userData.a) * r); d.rotation.x += dt * 8; });
+        u.dust.scale.setScalar(1.5 + Math.sin(t * 14) * 0.15); u.dust.rotation.y += dt * 4;
+        u.glow.material.opacity = 0.65 + Math.sin(t * 20) * 0.15;
+        if ((this.dustT = (this.dustT || 0) - dt) <= 0) { this.dustT = 0.07; this.fxRing(o.position.x, o.position.z, 1.3, 0xd8f4ff, 0.35, 0.08); }
+      } else if (o.userData.spin) o.rotation.y -= dt * 14;
     }
     for (const w of view.wl) {
       const key = 'w' + w.id; pseen.add(key);
@@ -603,7 +634,7 @@ export class Renderer {
       const m = o.userData.m; m.material.map.offset.x += dt * 1.5; m.material.opacity = 0.65 * Math.min(1, w.l * 2);
     }
     for (const [k, o] of this.objs) if ((k[0] === 'p' || k[0] === 'w') && typeof k === 'string' && !pseen.has(k)) {
-      if (k[0] === 'p' && o.userData.spin) this.fxRing(o.position.x, o.position.z, 1.4, 0xd8f4ff, 0.25, 1);
+      if (k[0] === 'p' && o.userData.tor) { this.fxRing(o.position.x, o.position.z, 2.4, 0xd8f4ff, 0.4, 1); this.fxSpark(o.position.x, 1.5, o.position.z, 0xbfefff, 3); }
       this.scene.remove(o); this.objs.delete(k);
     }
     // relics
@@ -741,7 +772,16 @@ export class Renderer {
     st.ex.visible = !!u.ex; if (u.ex) { st.ex.scale.setScalar(0.9 + Math.sin(this.time * 6) * 0.1); st.ex.rotation.y -= dt * 3; }
     st.hs.visible = !!u.hs; if (u.hs) { st.hs.scale.setScalar(0.7 + ((this.time * 3) % 1) * 0.8); st.hs.material.opacity = 0.7 * (1 - ((this.time * 3) % 1)); }
     d.rc.visible = u.rc > 0;
-    if (d.rc.visible) { d.rc.rotation.y += dt * 3; d.rc.material.opacity = 0.25 + 0.35 * (1 - u.rc / C.RECALL); d.rc.scale.y = 0.4 + 0.6 * (1 - u.rc / C.RECALL); }
+    if (d.rc.visible) {
+      const R = d.rc.userData, pr = 1 - u.rc / C.RECALL, t = this.time;
+      R.pillar.scale.set(1, 0.15 + pr * 0.85, 1); R.pillar.position.y = 3 * (0.15 + pr * 0.85); R.pillar.rotation.y += dt * 4;
+      R.pillar.material.opacity = 0.35 + pr * 0.45; R.pillar.material.map.offset.y -= dt * 1.5;
+      R.inner.scale.set(1, 0.1 + pr * 0.9, 1); R.inner.position.y = 3 * (0.1 + pr * 0.9); R.inner.material.opacity = 0.2 + pr * 0.5;
+      R.runeA.rotation.y += dt * 2; R.runeB.rotation.z -= dt * 3; R.runeB.scale.setScalar(1 + Math.sin(t * 6) * 0.05);
+      R.pad.material.opacity = 0.25 + pr * 0.35 + Math.sin(t * 8) * 0.05;
+      R.topGlow.scale.setScalar(2 + pr * 3); R.topGlow.material.opacity = 0.4 + pr * 0.6;
+      R.motes.forEach(m => { const k = (m.userData.o + t * 0.6) % 1; m.userData.a += dt * 2; m.position.set(Math.cos(m.userData.a) * 0.9, k * 5.5, Math.sin(m.userData.a) * 0.9); m.material.opacity = 1 - k; });
+    }
   }
 
   drawOverlay(view, dt) {

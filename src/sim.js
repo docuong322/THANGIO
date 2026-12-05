@@ -22,10 +22,10 @@ export const C = {
   A: {
     Q: { cd: 3.2, len: 4.6, w: 0.9, dash: 5, sp: 20, air: 1.0 },
     W: { cd: 12, range: 4.2, ang: 0.85 },
-    E: { cd: 18, dur: 5, spd: 1.3, store: 0.3 },
+    E: { cd: 18, dur: 5, spd: 1.3, store: 0.3, dash: 3, dsp: 16 },
     R: { cd: 40, dist: 9, sp: 32, wind: 0.4, w: 1.5, air: 1.0 },
   },
-  R: { cd: 35, range: 13, base: 180, ratio: 1.4, hold: 0.9, lvl: 3 },
+  R: { cd: 35, range: 13, base: 180, ratio: 1.4, hold: 0.9, lvl: 1 }, // all skills unlocked from the start
   M: {
     melee: { hp: 430, ad: 20, as: 0.8, range: 1.2, speed: 3.5, r: 0.45, xp: 60 },
     caster: { hp: 290, ad: 26, as: 0.7, range: 6, speed: 3.5, r: 0.4, xp: 45 },
@@ -521,7 +521,13 @@ export class Sim {
     } else if (c.k === 'e') {
       h.cd.e = A.E.cd; this.cancelRecall(h);
       h.spirit = { t: A.E.dur, bx: h.x, bz: h.z, stored: 0 };
-      this.ev.push({ k: 'aE', id: h.id, x: r2(h.x), z: r2(h.z) });
+      // spirit lunges forward (aim, else move direction, else facing); body stays behind
+      let dx = c.dx, dz = c.dz;
+      if (c.auto || !(dx || dz)) { dx = h.input.mx || Math.cos(h.facing); dz = h.input.mz || Math.sin(h.facing); }
+      const l = Math.hypot(dx, dz) || 1;
+      h.facing = Math.atan2(dz, dx);
+      h.dash = { dx: dx / l, dz: dz / l, left: A.E.dash, sp: A.E.dsp };
+      this.ev.push({ k: 'aE', id: h.id, x: r2(h.x), z: r2(h.z), f: r2(h.facing) });
     } else if (c.k === 'r') {
       if (h.lvl < C.R.lvl) return;
       const dir = this.aimDir(h, c, A.R.dist);

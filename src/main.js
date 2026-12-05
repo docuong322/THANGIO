@@ -23,7 +23,7 @@ const G = { pick: store.get('champ', 'em'), mode: 'menu', sim: null, bots: [], m
 const KIT = {
   em: { cd: [C.Q.cd, C.W.cd, C.E.cd, C.R.cd], noAim: 'r',
     icons: ['M3 12h15M14 7l5 5-5 5M3 8h7M3 16h7', 'M6 4c4 4 4 12 0 16M11 4c4 4 4 12 0 16M16 6c2 3 2 9 0 12', 'M4 6l6 6-6 6M11 6l6 6-6 6M19 5v14', 'M4 18 18 4M6 4l14 14M12 2v20M3 11h4M17 11h4'] },
-  anh: { cd: [C.A.Q.cd, C.A.W.cd, C.A.E.cd, C.A.R.cd], noAim: 'e',
+  anh: { cd: [C.A.Q.cd, C.A.W.cd, C.A.E.cd, C.A.R.cd], noAim: '',
     icons: ['M3 12h13M12 7l5 5-5 5M19 6v12', 'M4 16c3-8 13-8 16 0M6 20c3-5 9-5 12 0M12 4v4', 'M8 20v-9a4 4 0 0 1 8 0v9l-2-2-2 2-2-2zM10.5 11v1M13.5 11v1', 'M3 17 21 7M15 5l6 2-2 6M3 12l5 5'] },
 };
 const SUMS = {
@@ -40,7 +40,7 @@ function setSums(sm) {
   sm.forEach((n, i) => {
     const el = $('#b-' + 'df'[i]), S = SUMS[n]; if (!el || !S) return;
     el.querySelector('svg path').setAttribute('d', S.icon);
-    el.style.background = `radial-gradient(circle at 50% 30%, ${S.col[0]}, ${S.col[1]} 75%)`;
+    el.style.background = `radial-gradient(circle at 50% 30%, ${S.col[0]}aa, ${S.col[1]}88 75%)`;
     el.title = S.name; MAXCD[4 + i] = C.SUM[n].cd;
   });
 }
@@ -379,6 +379,7 @@ const els = {
   pips: [...document.querySelectorAll('#b-q .pip i')],
   min: $('#b-min'), tow: $('#b-tow'), rcEl: $('#recall'), rcBar: $('#recall-bar'), mm: $('#mm'),
 };
+document.querySelectorAll('.sk .cd').forEach(cd => { const r = document.createElement('div'); r.className = 'ring'; cd.after(r); });
 const mmCtx = els.mm.getContext('2d');
 function minimap(v, me) {
   const c = mmCtx, W = 472, H = 144, flip = G.myTeam === 1;
@@ -413,8 +414,9 @@ function hud(v) {
   if (me.dd) setText(els.deadT, String(Math.ceil(me.rs)));
   els.sk.forEach((s, i) => {
     const cd = me.cd[i], lock = i === 3 && me.lv < C.R.lvl;
-    s.cd.style.background = cd > 0 ? `conic-gradient(rgba(0,0,0,.65) ${cd / MAXCD[i] * 360}deg, transparent 0)` : 'none';
+    s.el.style.setProperty('--p', cd > 0 ? Math.min(1, cd / MAXCD[i]).toFixed(3) : 0);
     setText(s.t, cd > 0.05 && MAXCD[i] > 1 ? (cd < 1 ? cd.toFixed(1) : String(Math.ceil(cd))) : '');
+    s.el.classList.toggle('soon', cd > 0 && cd < 1);
     s.el.classList.toggle('lock', lock || !!me.dd);
     s.el.classList.toggle('oncd', cd > 0.05 && MAXCD[i] > 1);
     s.el.classList.toggle('ready', i === 3 ? !!me.cr && (me.ch !== 'anh') : i === 0 ? me.qs >= 2 && cd <= 0 : i === 2 ? me.sp > 0 : false);
@@ -427,14 +429,14 @@ function hud(v) {
     const w = screenToWorldDir(aim.dx, aim.dy), a = Math.atan2(w.z, w.x);
     const anh = me.ch === 'anh', A = C.A;
     const isSum = aim.k === 'd' || aim.k === 'f';
-    const len = isSum ? C.SUM.flash.dist : anh ? (aim.k === 'q' ? (me.qs >= 2 ? A.Q.dash : A.Q.len) : aim.k === 'w' ? A.W.range : A.R.dist)
+    const len = isSum ? C.SUM.flash.dist : anh ? (aim.k === 'q' ? (me.qs >= 2 ? A.Q.dash : A.Q.len) : aim.k === 'w' ? A.W.range : aim.k === 'e' ? A.E.dash : A.R.dist)
       : aim.k === 'q' ? (me.qs >= 2 ? C.T.range : C.Q.len) : aim.k === 'w' ? 3 : aim.k === 'e' ? C.E.range : C.R.range;
     const wide = isSum ? 1 : anh ? (aim.k === 'w' ? 5 : aim.k === 'r' ? 3 : aim.k === 'q' && me.qs >= 2 ? 2.6 : 1.2) : aim.k === 'w' ? 2.5 : aim.k === 'q' && me.qs >= 2 ? 2.4 : 1.2;
     R.showAim(!aim.cancel, me.x, me.z, a, len, wide);
   } else if (aim.id != null && !me.dd) {
     const anh = me.ch === 'anh', A = C.A, k = aim.k;
     const sn = k === 'd' || k === 'f' ? curSums.split(',')['df'.indexOf(k)] : null;
-    const len = sn ? (sn === 'flash' ? C.SUM.flash.dist : sn === 'ignite' || sn === 'exhaust' ? C.SUM[sn].range : 0) : anh ? (k === 'q' ? (me.qs >= 2 ? A.Q.dash : A.Q.len) : k === 'w' ? A.W.range : k === 'r' ? A.R.dist : 0)
+    const len = sn ? (sn === 'flash' ? C.SUM.flash.dist : sn === 'ignite' || sn === 'exhaust' ? C.SUM[sn].range : 0) : anh ? (k === 'q' ? (me.qs >= 2 ? A.Q.dash : A.Q.len) : k === 'w' ? A.W.range : k === 'r' ? A.R.dist : me.sp > 0 ? 0 : A.E.dash)
       : k === 'q' ? (me.qs >= 2 ? C.T.range : C.Q.len) : k === 'w' ? 3 : k === 'e' ? C.E.range : C.R.range;
     if (len) R.showAim(true, me.x, me.z, 0, len, 0.001); else R.showAim(false);
   } else R.showAim(false);
@@ -532,7 +534,7 @@ function frame(now) {
 // Offsets are in units of the attack button radius (x right, y up).
 const LAYOUT = {
   atk: [0, 0, 1], q: [-2.8, -0.57, 0.63], w: [-2.29, 0.71, 0.63], e: [-1.29, 2.0, 0.63], r: [0.14, 2.71, 0.66],
-  min: [-1.34, -1.31, 0.42], tow: [1.0, 1.37, 0.42], d: [-4.06, 0.71, 0.5], f: [-4.51, -0.86, 0.5], rc: [-5.86, -0.8, 0.5],
+  min: [-1.34, -1.31, 0.42], tow: [1.0, 1.37, 0.42], d: [-4.05, -0.86, 0.5], f: [-5.2, -0.86, 0.5], rc: [-6.35, -0.86, 0.5],
   cancel: [-1.7, 4.1, 0.55],
 };
 function layoutButtons() {
@@ -555,7 +557,7 @@ function layoutButtons() {
 addEventListener('resize', layoutButtons);
 layoutButtons();
 
-window.__game = G; window.__R = R;
+window.__game = G; window.__R = R; window.__Bot = Bot;
 startDemo();
 requestAnimationFrame(frame);
 
