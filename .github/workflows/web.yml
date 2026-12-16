@@ -1,8 +1,10 @@
 name: Web (GitHub Pages)
 
-# Chỉ chạy khi bấm "Run workflow". Cần bật Settings → Pages → Source: GitHub Actions trước
-# (repo private cần gói GitHub Pro mới bật được Pages).
+# Publishes the web build (game + privacy.html) to GitHub Pages.
+# Needs Settings → Pages → Source: GitHub Actions (public repo, or GitHub Pro for private).
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
