@@ -129,6 +129,9 @@ $('#again').onclick = () => {
   startGame(G.mode, G.mode === 'ai' ? [G.pick, Math.random() < 0.5 ? 'em' : 'anh'] : null);
 };
 $('#to-menu').onclick = toMenu;
+// privacy policy, shown inside the app (also published as a web page for Google Play)
+$('#open-privacy').onclick = e => { e.preventDefault(); $('#privacy-frame').src = 'privacy.html'; $('#privacy').classList.remove('hide'); };
+$('#close-privacy').onclick = () => $('#privacy').classList.add('hide');
 
 function endScreen(title, sub, kind, me) {
   G.endKind = kind;
