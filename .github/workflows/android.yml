@@ -54,12 +54,18 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace bundleRelease assembleRelease
 
+      # Name the outputs after the app, package and build number so the right file is easy to pick
+      - name: Đặt tên file rõ ràng
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/bundle/release/app-release.aab "out/HASAGY-com.cngdm.hasagi-build${{ github.run_number }}.aab"
+          cp android/app/build/outputs/apk/release/app-release.apk "out/HASAGY-com.cngdm.hasagi-build${{ github.run_number }}.apk"
+          ls -la out
+
       - uses: actions/upload-artifact@v4
         with:
           name: than-gio-solo-${{ github.run_number }}
-          path: |
-            android/app/build/outputs/bundle/release/*.aab
-            android/app/build/outputs/apk/release/*.apk
+          path: out/*
 
       # Every build becomes a release, so the APK can be downloaded straight from a phone
       - name: Tạo bản phát hành có file APK/AAB
@@ -70,11 +76,10 @@ jobs:
           prerelease: ${{ github.ref_type != 'tag' }}
           target_commitish: ${{ github.sha }}
           body: |
+            Tên gói: com.cngdm.hasagi
             Tải file `.apk` để cài thử trên điện thoại Android, file `.aab` để nộp lên CH Play.
             Commit: ${{ github.sha }}
-          files: |
-            android/app/build/outputs/bundle/release/*.aab
-            android/app/build/outputs/apk/release/*.apk
+          files: out/*
 
       # Upload to Google Play (internal testing, as a draft) once the PLAY_SERVICE_ACCOUNT_JSON secret exists.
       # Google requires the very first AAB of a new app to be uploaded by hand in Play Console.
@@ -84,6 +89,6 @@ jobs:
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.cngdm.hasagi
-          releaseFiles: android/app/build/outputs/bundle/release/*.aab
+          releaseFiles: out/*.aab
           track: internal
           status: draft
