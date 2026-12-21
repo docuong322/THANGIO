@@ -39,6 +39,7 @@ export class Renderer {
     this.quality = q;
     this.snow.visible = q > 0;
     this.decorHi.visible = q > 0;
+    if (this.mistG) this.mistG.visible = q > 0;
     this.resize();
   }
   resize() {
@@ -220,6 +221,30 @@ export class Renderer {
     // tower range ring
     this.towerRing = new THREE.Mesh(this.ringGeo, this.basic(0xff4040, 0.55, false));
     this.towerRing.scale.setScalar(C.TW.range); this.towerRing.position.y = 0.06; this.towerRing.visible = false; S.add(this.towerRing);
+
+    // fog of war: a low-res canvas laid over the lane, dark wherever my team has no vision.
+    // canvas x 0..256 = world x -66..66, canvas y 0..48 = world z -12..12
+    const fc = document.createElement('canvas'); fc.width = 256; fc.height = 48;
+    this.fogCanvas = fc; this.fogCtx = fc.getContext('2d'); this.fogOn = true;
+    this.fogTex = new THREE.CanvasTexture(fc);
+    const fog = new THREE.Mesh(new THREE.PlaneGeometry(132, 24), new THREE.MeshBasicMaterial({ map: this.fogTex, transparent: true, depthWrite: false }));
+    fog.rotation.x = -Math.PI / 2; fog.position.y = 0.14; fog.renderOrder = 2; this.fogMesh = fog; S.add(fog);
+    this.seen = new Set();
+
+    // drifting mist banks over the bridge and the abyss (looks only)
+    const mistTex = canvasTex(128, 64, (c, w, h) => {
+      const g = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+      g.addColorStop(0, 'rgba(235,245,255,.9)'); g.addColorStop(0.6, 'rgba(225,238,255,.35)'); g.addColorStop(1, 'rgba(225,238,255,0)');
+      c.save(); c.scale(1, h / w); c.fillStyle = g; c.fillRect(0, 0, w, w); c.restore();
+    });
+    this.mistG = new THREE.Group(); S.add(this.mistG);
+    const MR = rng(21);
+    for (let i = 0; i < 16; i++) {
+      const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: mistTex, transparent: true, depthWrite: false, opacity: 0.12 + MR() * 0.12 }));
+      const sz = 10 + MR() * 12; m.scale.set(sz, sz * 0.4, 1);
+      m.position.set((MR() - 0.5) * 80, 0.8 + MR() * 3.5, (MR() < 0.6 ? 1 : 0) * (MR() < 0.5 ? -1 : 1) * (9 + MR() * 8) + (MR() - 0.5) * 6);
+      m.userData.v = 0.6 + MR() * 1.2; this.mistG.add(m);
+    }
   }
 
   buildAim() {
@@ -642,7 +667,8 @@ export class Renderer {
 
     // camera
     const target = me ? (me.dd ? null : me) : null;
-    if (target) this.camTarget.set(target.x, 0, target.z);
+    if (this.camOverride) this.camTarget.set(this.camOverride.x, 0, this.camOverride.z);
+    else if (target) this.camTarget.set(target.x, 0, target.z);
     else if (!this.camInit) this.camTarget.set(myTeam ? C.FOUNT_X : -C.FOUNT_X, 0, 0);
     this.camInit = true;
     const portrait = this.W < this.H;
@@ -666,6 +692,24 @@ export class Renderer {
     if (me && !me.dd) for (const u of view.u) if (u.k === 'tower' && u.tm !== myTeam && !u.dd && Math.hypot(u.x - me.x, u.z - me.z) < C.TW.range + 4) {
       this.towerRing.visible = true; this.towerRing.position.x = u.x; this.towerRing.position.z = u.z;
     }
+    // fog of war
+    this.updateFog(view, myTeam);
+    for (const u of view.u) {
+      if (u.tm === myTeam || u.k === 'tower') continue;
+      const o = this.objs.get(u.id); if (!o) continue;
+      if (!this.seen.has(u.id)) o.visible = false;
+    }
+    for (const p of view.p) {
+      if (p.tm === myTeam) continue;
+      const o = this.objs.get('p' + p.id);
+      if (o) o.visible = !this.fogOn || this.pointSeen(p.x, p.z);
+    }
+    // mist drifts slowly and wraps around the camera
+    if (this.mistG.visible) for (const m of this.mistG.children) {
+      m.position.x += m.userData.v * dt;
+      if (m.position.x > this.camTarget.x + 45) m.position.x -= 90;
+      if (m.position.x < this.camTarget.x - 45) m.position.x += 90;
+    }
     // snow follows camera
     if (this.snow.visible) {
       const p = this.snow.geometry.attributes.position;
@@ -684,6 +728,42 @@ export class Renderer {
     }
     this.r.render(this.scene, this.cam);
     this.drawOverlay(view, dt);
+  }
+
+  // vision circles of my team (hero, minions, towers, base); enemies outside them are hidden
+  visionSources(view, myTeam) {
+    const V = C.VIS, src = [{ x: (myTeam ? 1 : -1) * C.FOUNT_X, z: 0, r: V.base }];
+    for (const u of view.u) {
+      if (u.tm !== myTeam || u.dd) continue;
+      src.push({ x: u.x, z: u.z, r: u.k === 'hero' ? V.hero : u.k === 'tower' ? V.tower : V.minion });
+    }
+    return src;
+  }
+  pointSeen(x, z, pad = 0) {
+    for (const s of this.vis) if (Math.hypot(s.x - x, s.z - z) < s.r + pad) return true;
+    return false;
+  }
+  updateFog(view, myTeam) {
+    this.vis = this.visionSources(view, myTeam);
+    this.seen.clear();
+    for (const u of view.u) if (u.tm === myTeam || u.k === 'tower' || !this.fogOn || this.pointSeen(u.x, u.z, u.k === 'hero' ? 0.6 : 0.4)) this.seen.add(u.id);
+    this.fogMesh.visible = this.fogOn;
+    if (!this.fogOn) return;
+    this.fogT = (this.fogT || 0) + 1;
+    if (this.fogT % 2) return; // redraw every other frame: plenty for slow-moving circles
+    const c = this.fogCtx, kx = 256 / 132, kz = 48 / 24;
+    c.globalCompositeOperation = 'source-over';
+    c.clearRect(0, 0, 256, 48);
+    c.fillStyle = 'rgba(8,12,30,0.6)'; c.fillRect(0, 0, 256, 48);
+    c.globalCompositeOperation = 'destination-out';
+    for (const s of this.vis) {
+      const px = (s.x + 66) * kx, pz = (s.z + 12) * kz, r = s.r * kx;
+      const g = c.createRadialGradient(px, pz, r * 0.72, px, pz, r);
+      g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = g; c.beginPath(); c.arc(px, pz, r, 0, TAU); c.fill();
+    }
+    c.globalCompositeOperation = 'source-over';
+    this.fogTex.needsUpdate = true;
   }
 
   animHero(o, u, dt) {
@@ -793,7 +873,7 @@ export class Renderer {
     c.textAlign = 'center'; c.textBaseline = 'middle';
     for (const u of view.u) {
       if (u.dd) continue;
-      const o = this.objs.get(u.id); if (!o) continue;
+      const o = this.objs.get(u.id); if (!o || !o.visible) continue;
       const hero = u.k === 'hero', tower = u.k === 'tower';
       const p = proj(o.position.x, (tower ? 7.6 : hero ? 3.0 : 1.7) + (u.ah || 0), o.position.z); if (!p) continue;
       if (p[0] < -80 || p[0] > this.W + 80 || p[1] < -40 || p[1] > this.H + 40) continue;

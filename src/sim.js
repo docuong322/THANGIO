@@ -9,6 +9,8 @@ export const C = {
   W: { cd: 18, dur: 4, half: 2.8, dist: 2.0 },
   E: { cd: 0.45, range: 4.6, dist: 4.6, speed: 17, mark: 7, base: 55, ratio: 0.25 },
   RECALL: 4,
+  // fog of war: vision radius of each kind of allied unit (and around each base)
+  VIS: { hero: 10, minion: 6.5, tower: 9, base: 14 },
   // summoner spells (two per player, chosen before the match)
   SUM: {
     flash: { cd: 45, dist: 4.5 },
@@ -81,6 +83,18 @@ export class Sim {
   asOf(h) { return C.H.as + C.H.asL * (h.lvl - 1); }
   enemyHero(h) { return this.heroes[1 - h.team]; }
 
+  // can `team` currently see unit u? (own units, towers and anything inside allied vision)
+  visibleTo(team, u) {
+    if (!u || u.team === team || u.kind === 'tower') return true;
+    const V = C.VIS;
+    if (Math.abs(u.x - (team ? 1 : -1) * C.FOUNT_X) < V.base) return true;
+    for (const a of this.units) {
+      if (a.team !== team || a.dead || a.remove) continue;
+      const r = a.kind === 'hero' ? V.hero : a.kind === 'tower' ? V.tower : V.minion;
+      if (Math.hypot(a.x - u.x, a.z - u.z) < r + (u.r || 0)) return true;
+    }
+    return false;
+  }
   spd(h) { return C.H.speed * (h.spirit ? C.A.E.spd : 1) * (h.hasteT > 0 ? h.hasteMul : 1) * (h.slowT > 0 ? 0.7 : 1); }
   healMul(h) { return h.burnT > 0 ? 0.5 : 1; }
   canR(h) {

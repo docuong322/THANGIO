@@ -80,6 +80,7 @@ $('#sumpick').addEventListener('click', e => {
 drawSumPick();
 const randSums = () => { const a = SUM_NAMES.slice().sort(() => Math.random() - 0.5); return Math.random() < 0.7 ? ['flash', a.find(x => x !== 'flash')] : a.slice(0, 2); };
 seg('#quality', store.get('q', 1), v => { R.setQuality(v); store.set('q', v); });
+seg('#fog', store.get('fog', 1), v => { R.fogOn = !!v; store.set('fog', v); });
 seg('#sound', store.get('snd', 1), v => { setSfx(!!v); store.set('snd', v); });
 let vibOn = true;
 seg('#vib', store.get('vib', 1), v => { vibOn = !!v; store.set('vib', v); });
@@ -108,6 +109,7 @@ function startGame(mode, picks, sums) {
   banner('Trận đấu bắt đầu', '#f5e3b0');
 }
 function toMenu() {
+  R.camOverride = null;
   if (net.peer) { try { net.conn && net.conn.close(); net.peer.destroy(); } catch { } net.peer = net.conn = null; }
   $('#hud').classList.add('hide'); $('#ctl').classList.add('hide');
   showScreen('#menu'); startDemo();
@@ -288,8 +290,23 @@ function rightClick(x, y) {
 const joyEl = $('#joy'), knob = $('#knob');
 let joyId = null, joyBase = null;
 const aim = { id: null, k: null, sx: 0, sy: 0, dx: 0, dy: 0, drag: false, el: null, cancel: false };
+// drag on the minimap to look around; let go and the camera glides back to your hero
+let mmId = null;
+function mmPan(e) {
+  const r = els.mm.getBoundingClientRect();
+  let kx = (e.clientX - r.left) / r.width, kz = (e.clientY - r.top) / r.height;
+  kx = (kx * 472 - 8) / 456; kz = (kz * 144 - 8) / 128;
+  if (G.myTeam === 1) { kx = 1 - kx; kz = 1 - kz; }
+  R.camOverride = { x: clamp(kx * 132 - 66, -60, 60), z: clamp(kz * 24 - 12, -8, 8) };
+}
 ctl.addEventListener('pointerdown', e => {
   initAudio();
+  {
+    const r = els.mm.getBoundingClientRect();
+    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom && G.mode !== 'menu') {
+      e.preventDefault(); mmId = e.pointerId; mmPan(e); return;
+    }
+  }
   const sk = e.target.closest('.sk');
   if (sk) {
     e.preventDefault();
@@ -314,6 +331,7 @@ ctl.addEventListener('pointerdown', e => {
   }
 });
 addEventListener('pointermove', e => {
+  if (e.pointerId === mmId) { mmPan(e); return; }
   if (e.pointerId === joyId) {
     let dx = e.clientX - joyBase.x, dy = e.clientY - joyBase.y; const l = Math.hypot(dx, dy), m = joyEl.offsetWidth * 0.4;
     if (l > m) { joyBase.x += dx - dx / l * m; joyBase.y += dy - dy / l * m; const jh = joyEl.offsetWidth / 2; joyEl.style.left = (joyBase.x - jh) + 'px'; joyEl.style.top = (joyBase.y - jh) + 'px'; dx = dx / l * m; dy = dy / l * m; }
@@ -330,6 +348,7 @@ addEventListener('pointermove', e => {
   if (IN.rmb && performance.now() - IN.rmbT > 120) { IN.rmbT = performance.now(); rightClick(e.clientX, e.clientY); }
 });
 function endPointer(e) {
+  if (e.pointerId === mmId) { mmId = null; R.camOverride = null; return; }
   if (e.pointerId === joyId) {
     joyId = null; IN.joy = { x: 0, y: 0 }; knob.style.transform = '';
     joyEl.style.left = ''; joyEl.style.top = ''; joyEl.style.bottom = '';
@@ -392,16 +411,23 @@ function minimap(v, me) {
   c.fillStyle = '#1c2c4c'; c.fillRect(0, 0, W, H);
   c.fillStyle = '#7d8aa6'; c.fillRect(X(-61) < X(61) ? X(-61) : X(61), Z(-9.6) < Z(9.6) ? Z(-9.6) : Z(9.6), Math.abs(X(61) - X(-61)), Math.abs(Z(9.6) - Z(-9.6)));
   for (const tm of [0, 1]) { const bx = (tm ? 1 : -1) * 60; c.fillStyle = tm === G.myTeam ? 'rgba(61,155,255,.55)' : 'rgba(239,68,68,.55)'; c.beginPath(); c.arc(X(bx), Z(0), 22, 0, Math.PI * 2); c.fill(); }
+  // fog of war on the minimap: same canvas as the 3D fog, flipped for the red side
+  if (R.fogOn) {
+    c.save(); c.globalAlpha = 0.95;
+    if (flip) { c.translate(W, H); c.scale(-1, -1); }
+    c.drawImage(R.fogCanvas, 8, 8, W - 16, H - 16);
+    c.restore();
+  }
   const col = u => (u.tm === G.myTeam ? '#4aa3ff' : '#ff5a5a');
   for (const u of v.u) {
-    if (u.dd) continue;
+    if (u.dd || !R.seen.has(u.id)) continue;
     const x = X(u.x), y = Z(u.z);
     if (u.k === 'tower') { c.fillStyle = col(u); c.fillRect(x - 8, y - 8, 16, 16); c.strokeStyle = '#f5e3b0'; c.lineWidth = 2; c.strokeRect(x - 8, y - 8, 16, 16); }
     else if (u.k === 'hero') { c.fillStyle = col(u); c.beginPath(); c.arc(x, y, 11, 0, Math.PI * 2); c.fill(); c.lineWidth = 3; c.strokeStyle = u === me ? '#7dff9a' : '#fff'; c.stroke(); }
     else { c.fillStyle = col(u); c.beginPath(); c.arc(x, y, 4, 0, Math.PI * 2); c.fill(); }
   }
   // camera view box
-  if (me) { const cx = X(R.camTarget.x), cy = Z(R.camTarget.z); c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 2; c.strokeRect(cx - 50, cy - 36, 100, 72); }
+  { const cx = X(R.camTarget.x), cy = Z(R.camTarget.z); c.strokeStyle = R.camOverride ? '#ffd75a' : 'rgba(255,255,255,.7)'; c.lineWidth = R.camOverride ? 3 : 2; c.strokeRect(cx - 50, cy - 36, 100, 72); }
 }
 const last = {};
 function setText(el, v) { if (last[el.id + 'T'] !== v) { el.textContent = v; last[el.id + 'T'] = v; } }

@@ -78,7 +78,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .sk.active{border-color:#7dff9a;box-shadow:0 0 12px rgba(125,255,154,.7)}
 #b-atk{background:radial-gradient(circle at 50% 30%,rgba(255,220,150,.3),rgba(60,40,15,.32) 72%);border-color:rgba(255,230,170,.7)}
 #b-atk svg{width:52%;height:52%;stroke:#fff1cc;filter:drop-shadow(0 0 4px rgba(255,220,140,.7))}
-#mm{position:absolute;top:calc(8px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));width:236px;height:72px;border-radius:10px;border:1.5px solid var(--gold);background:rgba(8,14,30,.85);box-shadow:0 4px 12px rgba(0,0,0,.4)}
+#mm{cursor:grab;position:absolute;top:calc(8px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));width:236px;height:72px;border-radius:10px;border:1.5px solid var(--gold);background:rgba(8,14,30,.85);box-shadow:0 4px 12px rgba(0,0,0,.4)}
 #recall{position:absolute;left:50%;bottom:28%;transform:translateX(-50%);width:200px;text-align:center;font-size:13px;color:#cfeaff;text-shadow:0 1px 2px #000}
 #recall .bar{height:8px;border-radius:4px;background:rgba(0,0,0,.6);border:1px solid #7fd0ff;margin-top:4px;overflow:hidden}
 #recall .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#4fb4ff,#bff0ff)}
@@ -161,6 +161,7 @@ summary{cursor:pointer;color:var(--gold2)}
     <div class="row"><button class="btn" id="host">Tạo phòng online</button><button class="btn" id="join-open">Vào phòng</button></div>
     <div class="row"><span class="lbl">Đồ họa</span>
       <div class="seg" id="quality"><button data-v="0">Nhẹ</button><button data-v="1" class="on">Đẹp</button></div>
+      <div class="seg" id="fog" style="flex:1 1 150px"><button data-v="1" class="on">Sương mù bật</button><button data-v="0">Tắt</button></div>
 </div>
     <div class="row"><span class="lbl">Âm thanh</span>
       <div class="seg" id="sound" style="flex:1 1 120px"><button data-v="1" class="on">Âm bật</button><button data-v="0">Tắt</button></div>
@@ -181,7 +182,7 @@ summary{cursor:pointer;color:var(--gold2)}
         <b>E</b><span>Xuất hồn chạy nhanh hơn trong 5 giây. Hết giờ hoặc bấm lại thì giật về thân xác và gây thêm 30% sát thương đã gây lên tướng địch.</span>
         <b>R</b><span>Gồng một nhịp rồi lướt dài, hất tung và kéo mọi kẻ địch trên đường tới chỗ mình. Mở từ cấp 3.</span>
       </div>
-      <p class="note">Điện thoại: cần gạt bên trái để di chuyển. Chạm nút chiêu để dùng nhanh, hoặc giữ và kéo để ngắm, kéo vào ô Hủy để bỏ. Nút nhỏ cạnh nút đánh: ưu tiên lính, ưu tiên trụ. Nút ngôi nhà: biến về. Hai nút tròn bên trái là phép bổ trợ (Tốc Biến kéo được để chọn hướng).<br>Máy tính: phím mũi tên hoặc chuột phải để di chuyển, Space để đánh, giữ Z đánh ưu tiên lính, giữ X đánh trụ, B biến về, D F dùng phép bổ trợ, Q W E R dùng chiêu theo hướng chuột.</p>
+      <p class="note">Điện thoại: cần gạt bên trái để di chuyển. Chạm nút chiêu để dùng nhanh, hoặc giữ và kéo để ngắm, kéo vào ô Hủy để bỏ. Nút nhỏ cạnh nút đánh: ưu tiên lính, ưu tiên trụ. Nút ngôi nhà: biến về. Kéo ngón tay trên minimap để nhìn chỗ khác, thả ra là camera về tướng. Sương mù che kẻ địch ngoài tầm nhìn của tướng, lính và trụ phe mình. Hai nút tròn bên trái là phép bổ trợ (Tốc Biến kéo được để chọn hướng).<br>Máy tính: phím mũi tên hoặc chuột phải để di chuyển, Space để đánh, giữ Z đánh ưu tiên lính, giữ X đánh trụ, B biến về, D F dùng phép bổ trợ, Q W E R dùng chiêu theo hướng chuột.</p>
     </details>
     <p class="note" style="margin:10px 0 0"><a href="#" id="open-privacy" style="color:#9fe8ff">Chính sách quyền riêng tư</a></p>
   </div>

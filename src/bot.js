@@ -121,7 +121,8 @@ export class Bot {
     if (this.pendingQ) { this.pendingQ = false; if (h.dash && h.cd.q <= 0) { I.casts.push({ k: 'q', auto: true }); return; } }
 
     const home = h.team ? 1 : -1, fwd = -home;
-    const hpF = h.hp / h.maxHp, eAlive = s.alive(e), ed = eAlive ? dist(h, e) : 99, ehpF = eAlive ? e.hp / e.maxHp : 1;
+    // the bot only reacts to an enemy hero it can actually see (fog of war)
+    const hpF = h.hp / h.maxHp, eAlive = s.alive(e) && s.visibleTo(h.team, e), ed = eAlive ? dist(h, e) : 99, ehpF = eAlive ? e.hp / e.maxHp : 1;
     const myTower = s.units.find(u => u.kind === 'tower' && u.team === h.team && !u.dead);
     const enTower = s.units.find(u => u.kind === 'tower' && u.team !== h.team && !u.dead);
     const allyMin = s.units.filter(u => (u.kind === 'melee' || u.kind === 'caster') && u.team === h.team && s.alive(u));
