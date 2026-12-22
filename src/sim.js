@@ -46,6 +46,18 @@ function segDist(px, pz, ax, az, bx, bz) {
 }
 const r2 = v => Math.round(v * 100) / 100;
 
+// Bushes on both edges of the bridge, point-symmetric so neither side is favoured.
+// Units inside are hidden from enemies unless an enemy is in the same bush or they just attacked.
+export const BUSHES = [
+  { x: -24, z: -6.6, w: 5.5, d: 3.4 }, { x: 24, z: 6.6, w: 5.5, d: 3.4 },
+  { x: -9, z: 6.6, w: 5, d: 3.4 }, { x: 9, z: -6.6, w: 5, d: 3.4 },
+  { x: -2.5, z: -6.6, w: 4, d: 3.4 }, { x: 2.5, z: 6.6, w: 4, d: 3.4 },
+];
+export function inBush(x, z) {
+  for (let i = 0; i < BUSHES.length; i++) { const b = BUSHES[i]; if (Math.abs(x - b.x) <= b.w / 2 && Math.abs(z - b.z) <= b.d / 2) return i; }
+  return -1;
+}
+
 export const SUM_NAMES = ['flash', 'ignite', 'heal', 'barrier', 'exhaust', 'ghost'];
 function validSums(a) {
   const out = (Array.isArray(a) ? a : []).filter(n => SUM_NAMES.includes(n)).slice(0, 2);
@@ -86,6 +98,12 @@ export class Sim {
   // can `team` currently see unit u? (own units, towers and anything inside allied vision)
   visibleTo(team, u) {
     if (!u || u.team === team || u.kind === 'tower') return true;
+    const b = inBush(u.x, u.z);
+    if (b >= 0 && !(u.revealT > 0)) {
+      for (const a of this.units)
+        if (a.team === team && !a.dead && !a.remove && a.kind !== 'tower' && (inBush(a.x, a.z) === b || Math.hypot(a.x - u.x, a.z - u.z) < 1.6)) return true;
+      return false;
+    }
     const V = C.VIS;
     if (Math.abs(u.x - (team ? 1 : -1) * C.FOUNT_X) < V.base) return true;
     for (const a of this.units) {
@@ -122,6 +140,7 @@ export class Sim {
 
     for (const u of this.units) {
       if (u.aggroT > 0) u.aggroT -= dt;
+      if (u.revealT > 0) u.revealT -= dt;
       if (u.airT > 0) {
         u.airT = Math.max(0, u.airT - dt);
         u.ah = 2.2 * Math.sin(Math.PI * (1 - u.airT / u.airMax));
@@ -298,7 +317,27 @@ export class Sim {
   moveToward(u, x, z, dt, sp) {
     const dx = x - u.x, dz = z - u.z, l = Math.hypot(dx, dz); if (l < 0.01) return;
     const s = Math.min(1, l / (sp * dt));
-    this.moveDir(u, dx / l * s, dz / l * s, dt, sp);
+    const d = this.steer(u, dx / l, dz / l, l);
+    this.moveDir(u, d.x * s, d.z * s, dt, sp);
+  }
+  // look ahead: if a tower blocks the way, walk along its edge instead of pushing into it
+  steer(u, dx, dz, goal) {
+    for (const t of this.units) {
+      if (t.kind !== 'tower' || t.dead) continue;
+      const tx = t.x - u.x, tz = t.z - u.z, td = Math.hypot(tx, tz), m = t.r + u.r + 0.3;
+      if (td > m + 1.4 || td >= goal + t.r) continue;
+      const ahead = (tx * dx + tz * dz) / (td || 1);
+      if (ahead < 0.25) continue;
+      if (Math.abs(tx * dz - tz * dx) > m) continue; // path passes beside it
+      let px = -tz / td, pz = tx / td;
+      let side = px * dx + pz * dz;
+      if (Math.abs(side) < 0.05) side = (u.z >= t.z ? 1 : -1) * (pz >= 0 ? 1 : -1) || 1;
+      if (side < 0) { px = -px; pz = -pz; }
+      const k = Math.min(1, (m + 1.4 - td) / 1.4);
+      const nx = dx * (1 - k) + px * k, nz = dz * (1 - k) + pz * k, nl = Math.hypot(nx, nz) || 1;
+      return { x: nx / nl, z: nz / nl };
+    }
+    return { x: dx, z: dz };
   }
 
   castSum(h, c) {
@@ -339,9 +378,14 @@ export class Sim {
 
   // mode 0: champion first, 1: minions only (last-hit friendly), 2: towers only
   pickAttack(h, extra, mode = 0) {
+    if (mode === 0) {
+      const e = this.enemyHero(h);
+      if (this.alive(e) && this.visibleTo(h.team, e) && dist(h, e) - e.r - h.r <= C.H.range + extra) return e;
+    }
     let best = null, bs = 1e9;
     for (const u of this.units) {
-      if (u.team === h.team || !this.alive(u)) continue;
+      if (u.team === h.team || !this.alive(u) || u.kind === 'hero' && mode === 0) continue;
+      if (!this.visibleTo(h.team, u)) continue;
       if (mode === 1 && (u.kind === 'hero' || u.kind === 'tower')) continue;
       if (mode === 2 && u.kind !== 'tower') continue;
       const d = dist(h, u) - u.r - h.r;
@@ -367,17 +411,19 @@ export class Sim {
 
   aimDir(h, c, range) {
     if (!c.auto && (c.dx || c.dz)) { const l = Math.hypot(c.dx, c.dz); return { x: c.dx / l, z: c.dz / l }; }
+    // tap without dragging: aim at the enemy champion if in reach, otherwise the nearest minion
     const e = this.enemyHero(h);
     let t = null;
-    if (this.alive(e) && dist(h, e) <= range + 1) t = e;
+    if (this.alive(e) && this.visibleTo(h.team, e) && dist(h, e) <= range + e.r + 0.8) t = e;
     else {
       let bd = 1e9;
       for (const u of this.units)
-        if (u.team !== h.team && this.alive(u) && u.kind !== 'tower') {
-          const d = dist(h, u); if (d < range && d < bd) { bd = d; t = u; }
+        if (u.team !== h.team && this.alive(u) && u.kind !== 'tower' && u.kind !== 'hero' && this.visibleTo(h.team, u)) {
+          const d = dist(h, u); if (d < range + u.r && d < bd) { bd = d; t = u; }
         }
     }
     if (t) { const dx = t.x - h.x, dz = t.z - h.z, l = Math.hypot(dx, dz) || 1; return { x: dx / l, z: dz / l }; }
+    if (h.input.mx || h.input.mz) { const l = Math.hypot(h.input.mx, h.input.mz); return { x: h.input.mx / l, z: h.input.mz / l }; }
     return { x: Math.cos(h.facing), z: Math.sin(h.facing) };
   }
 
@@ -562,6 +608,7 @@ export class Sim {
 
   damage(src, t, amt, crit) {
     if (!this.alive(t)) return;
+    if (src && src.kind && src.kind !== 'tower') src.revealT = 1.2;
     const raw = amt;
     if (src && src.spirit && t.kind === 'hero') src.spirit.stored += amt * C.A.E.store;
     if (src && src.exhT > 0) amt *= 0.65;
@@ -651,6 +698,7 @@ export class Sim {
     for (const u of this.units) {
       if (u.team === m.team || !this.alive(u)) continue;
       const d = dist(m, u); if (d > 6.5 + u.r) continue;
+      if (!this.visibleTo(m.team, u)) continue;
       let s = d;
       if (u.kind === 'hero') s += u.aggroT > 0 ? -4 : 3;
       else if (u.kind === 'tower') s += 1;
@@ -745,6 +793,7 @@ export class Sim {
         const wa = ah && !bh ? 0.15 : bh && !ah ? 0.85 : 0.5;
         a.x -= nx * push * wa * 2; a.z -= nz * push * wa * 2;
         b.x += nx * push * (1 - wa) * 2; b.z += nz * push * (1 - wa) * 2;
+        this.clampPos(a); this.clampPos(b);
       }
     }
   }
@@ -755,7 +804,7 @@ export class Sim {
       t: r2(this.t), sc: this.score.slice(), w: this.winner, wv: r2(this.waveT),
       rl: this.relics.map(r => (r.cd > 0 ? 0 : 1)),
       u: this.units.map(u => {
-        const o = { id: u.id, k: u.kind, tm: u.team, x: r2(u.x), z: r2(u.z), hp: Math.round(u.hp), mh: u.maxHp, f: r2(u.facing), ah: r2(u.ah) };
+        const o = { rv: u.revealT > 0 ? 1 : 0, id: u.id, k: u.kind, tm: u.team, x: r2(u.x), z: r2(u.z), hp: Math.round(u.hp), mh: u.maxHp, f: r2(u.facing), ah: r2(u.ah) };
         if (u.kind === 'hero') Object.assign(o, {
           lv: u.lvl, xp: Math.round(u.xp), xn: xpNeed(u.lvl), cd: [u.cd.q, u.cd.w, u.cd.e, u.cd.r, u.cd.d, u.cd.f].map(v => r2(Math.max(0, v))), sm: u.sums, bn: u.burnT > 0 ? 1 : 0, ex: u.exhT > 0 ? 1 : 0, hs: u.hasteT > 0 ? 1 : 0,
           qs: u.qStack, fl: Math.round(u.flow), sh: Math.round(u.shield), dd: u.dead ? 1 : 0, rs: r2(Math.max(0, u.respT)),

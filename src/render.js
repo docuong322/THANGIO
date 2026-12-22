@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { C } from './sim.js';
+import { C, BUSHES, inBush } from './sim.js';
 
 const TAU = Math.PI * 2;
 const TEAM = [
@@ -230,6 +230,33 @@ export class Renderer {
     const fog = new THREE.Mesh(new THREE.PlaneGeometry(132, 24), new THREE.MeshBasicMaterial({ map: this.fogTex, transparent: true, depthWrite: false }));
     fog.rotation.x = -Math.PI / 2; fog.position.y = 0.14; fog.renderOrder = 2; this.fogMesh = fog; S.add(fog);
     this.seen = new Set();
+
+    // bushes: clumps of chunky grass blades; each bush has its own materials so it can fade
+    this.bushes = BUSHES.map((b, bi) => {
+      const g = new THREE.Group(); g.position.set(b.x, 0, b.z);
+      const dark = new THREE.MeshToonMaterial({ color: 0x1f6a4a, gradientMap: this.grad, transparent: true });
+      const light = new THREE.MeshToonMaterial({ color: 0x3fa86a, gradientMap: this.grad, transparent: true });
+      const tip = new THREE.MeshToonMaterial({ color: 0xdff6ff, gradientMap: this.grad, transparent: true });
+      const base = new THREE.Mesh(new THREE.BoxGeometry(b.w, 0.12, b.d), new THREE.MeshToonMaterial({ color: 0x184a36, gradientMap: this.grad, transparent: true }));
+      base.position.y = 0.06; g.add(base);
+      const blade = new THREE.ConeGeometry(0.22, 1.5, 4);
+      const R = rng(40 + bi), n = Math.round(b.w * b.d * 2.2);
+      const im = new THREE.InstancedMesh(blade, dark, n), im2 = new THREE.InstancedMesh(blade, light, Math.round(n / 2));
+      const snowCap = new THREE.InstancedMesh(new THREE.ConeGeometry(0.12, 0.25, 4), tip, Math.round(n / 3));
+      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+      const place = (mesh, count, hMin, hMax, cap) => {
+        for (let i = 0; i < count; i++) {
+          const x = (R() - 0.5) * b.w * 0.95, z = (R() - 0.5) * b.d * 0.95, h = hMin + R() * (hMax - hMin);
+          e.set((R() - 0.5) * 0.5, R() * TAU, (R() - 0.5) * 0.5); q.setFromEuler(e);
+          if (cap) m4.compose(v.set(x, h * 1.5, z), q, sc.set(1, 1, 1));
+          else m4.compose(v.set(x, h * 0.75, z), q, sc.set(1 + R() * 0.5, h, 1 + R() * 0.5));
+          mesh.setMatrixAt(i, m4);
+        }
+      };
+      place(im, n, 0.7, 1.15); place(im2, Math.round(n / 2), 0.8, 1.3); place(snowCap, Math.round(n / 3), 0.75, 1.1, true);
+      g.add(im, im2, snowCap); S.add(g);
+      return { g, mats: [dark, light, tip, base.material], fade: 1 };
+    });
 
     // drifting mist banks over the bridge and the abyss (looks only)
     const mistTex = canvasTex(128, 64, (c, w, h) => {
@@ -746,7 +773,26 @@ export class Renderer {
   updateFog(view, myTeam) {
     this.vis = this.visionSources(view, myTeam);
     this.seen.clear();
-    for (const u of view.u) if (u.tm === myTeam || u.k === 'tower' || !this.fogOn || this.pointSeen(u.x, u.z, u.k === 'hero' ? 0.6 : 0.4)) this.seen.add(u.id);
+    // units of my team inside each bush (they reveal enemies in the same bush)
+    const mine = view.u.filter(u => u.tm === myTeam && !u.dd && u.k !== 'tower');
+    const bushOk = u => {
+      const b = inBush(u.x, u.z);
+      if (b < 0 || u.rv) return true;
+      return mine.some(a => inBush(a.x, a.z) === b || Math.hypot(a.x - u.x, a.z - u.z) < 1.6);
+    };
+    for (const u of view.u) {
+      if (u.tm === myTeam || u.k === 'tower') { this.seen.add(u.id); continue; }
+      if ((!this.fogOn || this.pointSeen(u.x, u.z, u.k === 'hero' ? 0.6 : 0.4)) && bushOk(u)) this.seen.add(u.id);
+    }
+    // a bush fades out while my hero stands in it, so I can still see myself
+    const meU = view.u.find(u => u.k === 'hero' && u.tm === myTeam && !u.dd);
+    const myBush = meU ? inBush(meU.x, meU.z) : -1;
+    this.bushes.forEach((b, i) => {
+      const want = i === myBush ? 0.35 : 1;
+      b.fade += (want - b.fade) * 0.2;
+      for (const m of b.mats) m.opacity = b.fade;
+    });
+    this.myBush = myBush;
     this.fogMesh.visible = this.fogOn;
     if (!this.fogOn) return;
     this.fogT = (this.fogT || 0) + 1;

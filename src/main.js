@@ -4,7 +4,7 @@ import '@fontsource/be-vietnam-pro/vietnamese-900.css';
 import '@fontsource/be-vietnam-pro/latin-600.css';
 import '@fontsource/be-vietnam-pro/latin-800.css';
 import '@fontsource/be-vietnam-pro/latin-900.css';
-import { Sim, C, SUM_NAMES } from './sim.js';
+import { Sim, C, SUM_NAMES, BUSHES } from './sim.js';
 import { Bot } from './bot.js';
 import { Renderer, initAudio, setSfx, setListener, sfx } from './render.js';
 
@@ -418,6 +418,9 @@ function minimap(v, me) {
     c.drawImage(R.fogCanvas, 8, 8, W - 16, H - 16);
     c.restore();
   }
+  // bushes
+  c.fillStyle = 'rgba(46,140,90,.85)';
+  for (const b of BUSHES) { const x0 = X(b.x - b.w / 2), x1 = X(b.x + b.w / 2), z0 = Z(b.z - b.d / 2), z1 = Z(b.z + b.d / 2); c.fillRect(Math.min(x0, x1), Math.min(z0, z1), Math.abs(x1 - x0), Math.abs(z1 - z0)); }
   const col = u => (u.tm === G.myTeam ? '#4aa3ff' : '#ff5a5a');
   for (const u of v.u) {
     if (u.dd || !R.seen.has(u.id)) continue;
