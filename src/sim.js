@@ -92,7 +92,8 @@ export class Sim {
   get(id) { return this.map.get(id); }
   alive(u) { return !!u && !u.dead && !u.remove && u.hp > 0; }
   adOf(h) { return C.H.ad + C.H.adL * (h.lvl - 1); }
-  asOf(h) { return C.H.as + C.H.asL * (h.lvl - 1); }
+  // asMul / spdMul / dmgMul: per-hero handicaps (used to tune bot difficulty), 1 for players
+  asOf(h) { return (C.H.as + C.H.asL * (h.lvl - 1)) * (h.asMul || 1); }
   enemyHero(h) { return this.heroes[1 - h.team]; }
 
   // can `team` currently see unit u? (own units, towers and anything inside allied vision)
@@ -113,7 +114,7 @@ export class Sim {
     }
     return false;
   }
-  spd(h) { return C.H.speed * (h.spirit ? C.A.E.spd : 1) * (h.hasteT > 0 ? h.hasteMul : 1) * (h.slowT > 0 ? 0.7 : 1); }
+  spd(h) { return C.H.speed * (h.spdMul || 1) * (h.spirit ? C.A.E.spd : 1) * (h.hasteT > 0 ? h.hasteMul : 1) * (h.slowT > 0 ? 0.7 : 1); }
   healMul(h) { return h.burnT > 0 ? 0.5 : 1; }
   canR(h) {
     if (h.dead || h.lvl < C.R.lvl || h.cd.r > 0) return false;
@@ -612,6 +613,7 @@ export class Sim {
     const raw = amt;
     if (src && src.spirit && t.kind === 'hero') src.spirit.stored += amt * C.A.E.store;
     if (src && src.exhT > 0) amt *= 0.65;
+    if (src && src.dmgMul) amt *= src.dmgMul;
     if (t.kind === 'tower' && src && src.kind === 'hero') {
       let cover = false;
       for (const m of this.units)

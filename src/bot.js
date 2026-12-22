@@ -4,16 +4,19 @@ import { C, dist } from './sim.js';
 // react: seconds between decisions; err: aim error (radians); skill: chance to use a ready skill;
 // lead: how much it predicts your movement; dodge: chance to dodge; combo: chains skills;
 // sums: summoner-spell usage; smart: damage maths, cooldown tracking, last-hitting, spacing.
+// read: anticipates your skills and side-steps before you cast; orb: steps sideways between its own attacks;
+// stats: small handicap/bonus applied to the bot's hero (attack speed, move speed, damage).
 const PROFILE = [
-  { react: 0.65, err: 0.55, skill: 0.35, ult: 0.3, lead: 0, dodge: 0, combo: false, sums: 0.15, smart: false, chase: 6, bias: -0.12, recallAt: 0.18, wander: 0.35 },
+  { react: 0.8, err: 0.7, skill: 0.25, ult: 0.15, lead: 0, dodge: 0, combo: false, sums: 0.05, smart: false, chase: 5, bias: -0.2, recallAt: 0.15, wander: 0.45, stats: { as: 0.9, spd: 0.95, dmg: 0.8 } },
   { react: 0.32, err: 0.24, skill: 0.7, ult: 0.7, lead: 0.4, dodge: 0.3, combo: false, sums: 0.5, smart: false, chase: 10, bias: 0, recallAt: 0.3, wander: 0.12 },
-  { react: 0.05, err: 0.015, skill: 1, ult: 1, lead: 1, dodge: 1, combo: true, sums: 1, smart: true, chase: 13, bias: 0.15, recallAt: 0.35, wander: 0 },
+  { react: 0.04, err: 0.01, skill: 1, ult: 1, lead: 1, dodge: 1, combo: true, sums: 1, smart: true, chase: 13, bias: 0.15, recallAt: 0.35, wander: 0, read: true, orb: true, stats: { as: 1.12, spd: 1.05, dmg: 1 } },
 ];
 
 export class Bot {
   constructor(sim, hero, diff) {
     this.sim = sim; this.h = hero; this.diff = diff; this.P = PROFILE[diff] || PROFILE[1];
-    this.think = 0.5; this.strafe = 1; this.strafeT = 0; this.track = null; this.ev = { x: 0, z: 0 }; this.pendingQ = false;
+    this.think = 0.5; this.strafe = 1; this.strafeT = 0; this.track = null; this.ev = { x: 0, z: 0 }; this.ea = { x: 0, z: 0 }; this.pendingQ = false; this.orbS = 1;
+    const st = this.P.stats; if (st) { hero.asMul = st.as; hero.spdMul = st.spd; hero.dmgMul = st.dmg; }
   }
 
   // aim at (tx,tz) with this profile's error
@@ -25,8 +28,43 @@ export class Bot {
   }
   // where the enemy will be after `t` seconds, scaled by how well this bot predicts
   predict(e, t) {
-    const k = this.P.lead * t;
-    return { x: e.x + this.ev.x * k, z: e.z + this.ev.z * k };
+    const k = this.P.lead * t, a = this.P.read ? 0.5 * t * t : 0;
+    const x = e.x + this.ev.x * k + this.ea.x * a, z = e.z + this.ev.z * k + this.ea.z * a;
+    return { x, z: Math.max(-C.LZ, Math.min(C.LZ, z)) };
+  }
+
+  // hard bot: read the enemy's loaded skills and get off the line before they are cast
+  readThreat(e, ed, killable) {
+    const h = this.h, I = h.input, A = C.A;
+    if (killable || ed < C.H.range + 1.5) return false;
+    let reach = 0;
+    if (e.champ === 'em' && e.cd.q <= 0.3 && e.qStack >= 2) reach = C.T.range + 0.8;
+    else if (e.champ === 'anh' && e.cd.q <= 0.3 && e.qStack >= 2) reach = A.Q.dash + 1.8;
+    else if (e.champ === 'anh' && e.cd.r <= 0 && !e.dead) reach = A.R.dist + 0.5;
+    else if (e.cd.q <= 0.3 && ed < (e.champ === 'anh' ? A.Q.len : C.Q.len) + 0.9) reach = 99; // step out of Q reach
+    if (!reach || ed > reach) return false;
+    const dx = (h.x - e.x) / ed, dz = (h.z - e.z) / ed;
+    if (reach === 99) { I.mx = dx * 0.8 - dz * this.strafe * 0.6; I.mz = dz * 0.8 + dx * this.strafe * 0.6; return true; }
+    this.strafeT -= this.P.react;
+    if (this.strafeT <= 0) { this.strafe = -this.strafe; this.strafeT = 0.45 + Math.random() * 0.55; }
+    let sx = -dz * this.strafe, sz = dx * this.strafe;
+    if (Math.abs(h.z + sz * 2) > C.LZ - 1) { sx = -sx; sz = -sz; this.strafe = -this.strafe; }
+    I.mx = sx * 0.9 + dx * 0.15; I.mz = sz * 0.9 + dz * 0.15;
+    return true;
+  }
+
+  // attack the enemy hero; the hard bot side-steps between swings so it is hard to hit back
+  attack(e) {
+    const h = this.h, I = h.input, d = dist(h, e) || 1;
+    if (this.P.orb && h.atkCd > 0.25 && d < C.H.range + h.r + e.r - 0.3) {
+      if (Math.random() < 0.12) this.orbS = -this.orbS;
+      const dx = (h.x - e.x) / d, dz = (h.z - e.z) / d;
+      let sx = -dz * this.orbS, sz = dx * this.orbS;
+      if (Math.abs(h.z + sz * 1.5) > C.LZ - 0.8) { this.orbS = -this.orbS; sx = -sx; sz = -sz; }
+      I.mx = sx * 0.9 - dx * 0.1; I.mz = sz * 0.9 - dz * 0.1; h.tgt = 0;
+      return true;
+    }
+    h.tgt = e.id; I.atk = true; return true;
   }
   roll(p) { return Math.random() < p; }
 
@@ -105,11 +143,15 @@ export class Bot {
     if (e) {
       if (this.track && this.track.id === e.id && !e.dead) {
         const k = Math.min(1, dt * 8);
+        const pvx = this.ev.x, pvz = this.ev.z;
         this.ev.x += ((e.x - this.track.x) / Math.max(dt, 1e-3) - this.ev.x) * k;
         this.ev.z += ((e.z - this.track.z) / Math.max(dt, 1e-3) - this.ev.z) * k;
+        this.ea.x += ((this.ev.x - pvx) / Math.max(dt, 1e-3) - this.ea.x) * k * 0.5;
+        this.ea.z += ((this.ev.z - pvz) / Math.max(dt, 1e-3) - this.ea.z) * k * 0.5;
+        const am = Math.hypot(this.ea.x, this.ea.z); if (am > 30) { this.ea.x *= 30 / am; this.ea.z *= 30 / am; }
       }
       this.track = { id: e.id, x: e.x, z: e.z };
-      if (Math.hypot(this.ev.x, this.ev.z) > 12) this.ev = { x: 0, z: 0 }; // flash/dash: ignore
+      if (Math.hypot(this.ev.x, this.ev.z) > 12) { this.ev = { x: 0, z: 0 }; this.ea = { x: 0, z: 0 }; } // flash/dash: ignore
     }
     this.think -= dt;
     if (this.think > 0) return;
@@ -141,6 +183,7 @@ export class Bot {
     const killable = P.smart && eAlive && myBurst >= (e.hp + e.shield) * 1.05;
     const threatened = P.smart && eAlive && ed < 9 && enBurst >= h.hp + h.shield;
     if (this.useSums(e, eAlive, ed, hpF, ehpF, home, killable)) return;
+    if (P.read && eAlive && this.readThreat(e, ed, killable)) return;
 
     // retreat / recall
     const fountX = home * C.FOUNT_X;
@@ -216,7 +259,7 @@ export class Bot {
       const hop = s.units.find(m => m.team !== h.team && s.alive(m) && m.kind !== 'tower' && m.kind !== 'hero' && !h.marks[m.id] && dist(h, m) < C.E.range && dist(m, e) < ed - 1);
       if (hop) { this.cast('e', hop.x, hop.z); if (P.combo && h.cd.q <= 0) this.pendingQ = true; return true; }
     }
-    h.tgt = e.id; I.atk = true; return true;
+    return this.attack(e);
   }
 
   fightAnh(e, ed, brave, killable, dangerAt) {
@@ -235,6 +278,6 @@ export class Bot {
     if (h.cd.w <= 0 && ed < A.W.range && this.roll(P.skill)) { this.cast('w', e.x, e.z); return true; }
     if (!brave) return false;
     if (!h.spirit && h.cd.e <= 0 && ed < 8 && !dangerAt(e.x, e.z) && this.diff > 0 && this.roll(P.skill)) { this.cast('e', e.x, e.z); return true; }
-    h.tgt = e.id; I.atk = true; return true;
+    return this.attack(e);
   }
 }
