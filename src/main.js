@@ -413,7 +413,7 @@ function minimap(v, me) {
   for (const tm of [0, 1]) { const bx = (tm ? 1 : -1) * 60; c.fillStyle = tm === G.myTeam ? 'rgba(61,155,255,.55)' : 'rgba(239,68,68,.55)'; c.beginPath(); c.arc(X(bx), Z(0), 22, 0, Math.PI * 2); c.fill(); }
   // fog of war on the minimap: same canvas as the 3D fog, flipped for the red side
   if (R.fogOn) {
-    c.save(); c.globalAlpha = 0.95;
+    c.save(); c.globalAlpha = 0.8;
     if (flip) { c.translate(W, H); c.scale(-1, -1); }
     c.drawImage(R.fogCanvas, 8, 8, W - 16, H - 16);
     c.restore();

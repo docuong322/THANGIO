@@ -39,7 +39,7 @@ export class Renderer {
     this.quality = q;
     this.snow.visible = q > 0;
     this.decorHi.visible = q > 0;
-    if (this.mistG) this.mistG.visible = q > 0;
+    if (this.mistG) this.mistG.visible = false;
     this.resize();
   }
   resize() {
@@ -264,7 +264,7 @@ export class Renderer {
       g.addColorStop(0, 'rgba(235,245,255,.9)'); g.addColorStop(0.6, 'rgba(225,238,255,.35)'); g.addColorStop(1, 'rgba(225,238,255,0)');
       c.save(); c.scale(1, h / w); c.fillStyle = g; c.fillRect(0, 0, w, w); c.restore();
     });
-    this.mistG = new THREE.Group(); S.add(this.mistG);
+    this.mistG = new THREE.Group(); this.mistG.visible = false; S.add(this.mistG); // decorative mist turned off: vision loss is shown by dimming only
     const MR = rng(21);
     for (let i = 0; i < 16; i++) {
       const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: mistTex, transparent: true, depthWrite: false, opacity: 0.12 + MR() * 0.12 }));
@@ -803,11 +803,11 @@ export class Renderer {
     const c = this.fogCtx, kx = 256 / 132, kz = 48 / 24;
     c.globalCompositeOperation = 'source-over';
     c.clearRect(0, 0, 256, 48);
-    c.fillStyle = 'rgba(8,12,30,0.6)'; c.fillRect(0, 0, 256, 48);
+    c.fillStyle = 'rgba(10,16,34,0.3)'; c.fillRect(0, 0, 256, 48); // just a soft dimming, like a MOBA's lost vision
     c.globalCompositeOperation = 'destination-out';
     for (const s of this.vis) {
       const px = (s.x + 66) * kx, pz = (s.z + 12) * kz, r = s.r * kx;
-      const g = c.createRadialGradient(px, pz, r * 0.72, px, pz, r);
+      const g = c.createRadialGradient(px, pz, r * 0.55, px, pz, r);
       g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
       c.fillStyle = g; c.beginPath(); c.arc(px, pz, r, 0, TAU); c.fill();
     }
