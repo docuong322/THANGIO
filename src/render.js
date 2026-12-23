@@ -721,10 +721,13 @@ export class Renderer {
     }
     // fog of war
     this.updateFog(view, myTeam);
+    // hide enemies outside vision, and show them again once they are seen
+    // (heroes are re-shown by animHero every frame; minions need it set both ways here)
     for (const u of view.u) {
       if (u.tm === myTeam || u.k === 'tower') continue;
       const o = this.objs.get(u.id); if (!o) continue;
-      if (!this.seen.has(u.id)) o.visible = false;
+      if (u.k === 'hero') { if (!this.seen.has(u.id)) o.visible = false; }
+      else o.visible = this.seen.has(u.id);
     }
     for (const p of view.p) {
       if (p.tm === myTeam) continue;
